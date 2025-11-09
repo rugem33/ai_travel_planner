@@ -9,9 +9,11 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 - **Flight search:** Amadeus Travel API
 - **Hotel search:** Amadeus Hotels API
 - **Attractions:** Google Maps Places API
-- **Restaurants:** Tabelog API (planned integration)
+- **Restaurants:** Google Maps Places API
 - **Itinerary generation:** OpenAI API
 - **Secrets management:** Environment variables via `.env`
+
+> **Note:** Both attractions and restaurant discovery share the same `GOOGLE_MAPS_API_KEY` configuration.
 
 ## Project Structure
 
@@ -41,8 +43,7 @@ web_tp/
 │       │   │   └── places.js
 │       │   ├── openai/
 │       │   │   └── itinerary.js
-│       │   └── tabelog/
-│       │       └── restaurants.js
+│       │   └── restaurants/ (planned Google Places service layer)
 │       └── utils/
 │           ├── postgres.js
 │           └── redis.js
@@ -55,6 +56,7 @@ web_tp/
 1. **Environment variables**
 
    - Copy `backend/.env.example` to `.env` and set production secrets.
+   - Provide a value for `GOOGLE_MAPS_API_KEY`; the same key powers both attraction and restaurant searches.
    - Development values are provided in `backend/.env.development` and are automatically loaded when running with Docker Compose.
 
 2. **Dockerized development stack**
@@ -86,7 +88,7 @@ web_tp/
    | `/api/travel/flights` | GET | Search flights via Amadeus |
    | `/api/travel/hotels` | GET | Search hotels via Amadeus |
    | `/api/travel/attractions` | GET | Query nearby attractions via Google Places |
-   | `/api/travel/restaurants` | GET | (Planned) Tabelog restaurant search |
+   | `/api/travel/restaurants` | GET | Query restaurants via Google Places using query params `location`, `radius`, and optional `keyword` |
    | `/api/travel/itinerary` | POST | Generate an itinerary using OpenAI |
 
 5. **Additional Tasks**
@@ -112,7 +114,7 @@ web_tp/
 
 ```bash
 cp backend/.env.example backend/.env
-# 필요한 API 키와 비밀 값들을 backend/.env에 채워 넣습니다.
+# `GOOGLE_MAPS_API_KEY`를 포함해 필요한 값을 backend/.env에 채워 넣습니다. (관광지와 음식점 검색 모두 동일 키 사용)
 ```
 
 ### Docker 기반 실행
@@ -154,6 +156,6 @@ docker compose logs -f backend
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
-- Tabelog integration is scaffolded and requires API key provisioning.
+- Restaurant discovery is powered by the Google Maps Places API; ensure `GOOGLE_MAPS_API_KEY` is configured before calling the endpoint.
 - Redis is used both for caching Amadeus tokens and can be extended for other caching needs.
 - All secrets must be stored in environment variables and **never committed to source control**.
