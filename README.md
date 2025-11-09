@@ -13,6 +13,8 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 - **Itinerary generation:** OpenAI API
 - **Secrets management:** Environment variables via `.env`
 
+> **Note:** Both attractions and restaurant discovery share the same `GOOGLE_MAPS_API_KEY` configuration.
+
 ## Project Structure
 
 ```
@@ -53,6 +55,7 @@ web_tp/
 1. **Environment variables**
 
    - Copy `backend/.env.example` to `.env` and set production secrets.
+   - Provide a value for `GOOGLE_MAPS_API_KEY`; the same key powers both attraction and restaurant searches.
    - Development values are provided in `backend/.env.development` and are automatically loaded when running with Docker Compose.
 
 2. **Dockerized development stack**
@@ -110,7 +113,7 @@ web_tp/
 
 ```bash
 cp backend/.env.example backend/.env
-# 필요한 API 키와 비밀 값들을 backend/.env에 채워 넣습니다.
+# `GOOGLE_MAPS_API_KEY`를 포함해 필요한 값을 backend/.env에 채워 넣습니다. (관광지와 음식점 검색 모두 동일 키 사용)
 ```
 
 ### Docker 기반 실행
