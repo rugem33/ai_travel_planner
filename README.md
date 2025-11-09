@@ -97,6 +97,60 @@ web_tp/
    - Connect frontend pages to backend endpoints.
    - Add unit/integration tests.
 
+## 실행 및 개발 환경 셋업 요약
+
+> **목표:** 새로운 개발자가 빠르게 환경을 준비하고 서비스를 실행할 수 있도록 필요한 프로그램과 명령어를 정리했습니다.
+
+### 필수 프로그램
+
+- **Docker 20+ / Docker Desktop**: 애플리케이션, PostgreSQL, Redis를 한 번에 실행하기 위해 사용합니다.
+- **Docker Compose v2**: `docker compose` 명령으로 멀티 컨테이너를 오케스트레이션합니다.
+- **Node.js 20.x & npm 10+**: 로컬에서 백엔드를 직접 실행하거나 린트 스크립트를 돌릴 때 필요합니다.
+- (선택) **psql, redis-cli**: 데이터베이스 및 캐시 상태를 점검하거나 초기화를 수행할 때 사용합니다.
+
+### 환경 변수 준비
+
+```bash
+cp backend/.env.example backend/.env
+# 필요한 API 키와 비밀 값들을 backend/.env에 채워 넣습니다.
+```
+
+### Docker 기반 실행
+
+```bash
+# 최초 실행 또는 이미지/의존성 변경 시
+docker compose up --build
+
+# 컨테이너 중지
+docker compose down
+
+# 데이터 볼륨까지 초기화해야 할 때
+docker compose down -v
+```
+
+### 로컬(Node) 기반 실행
+
+```bash
+cd backend
+npm install
+npm run dev   # 개발용 (nodemon)
+npm start     # 운영 모드 시뮬레이션
+npm run lint  # 코드 스타일 검사
+```
+
+### 유용한 점검 명령어
+
+```bash
+# PostgreSQL 접속 (Docker 사용 시)
+docker compose exec postgres psql -U postgres
+
+# Redis CLI 접속
+docker compose exec redis redis-cli
+
+# 백엔드 컨테이너 로그 확인
+docker compose logs -f backend
+```
+
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
