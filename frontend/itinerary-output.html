@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TRAIVEL - 일정 출력</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <style>
+    
+  </style>
+</head>
+<body>
+<header class="site-header">
+  <div class="brand"><a href="index.html">TRAIVEL</a></div>
+  <nav class="nav" style="display:none"></nav>
+  <div class="auth">
+    <a class="btn ghost" href="login.html">로그인</a>
+    <a class="btn primary" href="signup.html">회원가입</a>
+  </div>
+</header>
+
+<main class="container page-wrap">
+  <aside class="side-nav">
+    <div class="brand">TRAIVEL</div>
+    <a href="flights.html">항공</a>
+    <a href="hotels.html">숙소</a>
+    <a href="activity-time.html">활동시간 설정</a>
+    <a href="attractions.html">관광지</a>
+    <a href="restaurants.html">식당</a>
+    <a href="itinerary-create.html">일정 생성 및 편집</a>
+    <a href="itinerary-output.html" aria-current="page">일정 출력</a>
+  </aside>
+
+  <section>
+    <div class="header-row">
+      <h1 class="h1">일정 출력</h1>
+      <div class="actions">
+        <button class="btn" id="btnShare">공유</button>
+        <button class="btn" id="btnRegister">등록</button>
+        <button class="btn primary" id="btnExport">내보내기 (JPG)</button>
+      </div>
+    </div>
+
+    <!-- body의 생성된 일정만 표시/공유/내보내기 대상 -->
+    <div class="list-center">
+      <div class="table-card" id="exportTarget">
+        <table class="plan" aria-label="여행 일정">
+          <thead><tr id="dateHeadRow"></tr></thead>
+          <tbody id="planBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="muted" style="margin-top:10px">※ 드래그&드롭은 비활성화된 출력 전용 화면입니다. 생성 페이지와 동일한 내용이 그대로 표시됩니다.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>© 2025 TRAIVEL</span>
+    <a href="index.html">홈으로</a>
+  </div>
+</footer>
+
+<!-- 등록 모달 -->
+<div class="modal-backdrop" id="regModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="regTitle">
+    <h3 id="regTitle">일정 등록</h3>
+    <div class="row">
+      <label for="planName">일정 이름</label>
+      <input id="planName" placeholder="예) 오사카 3일 여행" />
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="regCancel">취소</button>
+      <button class="btn primary" id="regConfirm">일정 추가</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // --- 생성 페이지 스냅샷을 그대로 body 위치에 표시 ---
+  const headRow = document.getElementById('dateHeadRow');
+  const body = document.getElementById('planBody');
+
+  function renderFromHTMLSnapshot(htmlStr){
+    const snap = document.createElement('div');
+    snap.innerHTML = htmlStr;
+    const heads = snap.querySelector('thead');
+    const tb = snap.querySelector('tbody');
+    if(heads && tb){
+      headRow.innerHTML = heads.innerHTML;
+      body.innerHTML = tb.innerHTML;
+    }else{
+      body.innerHTML = htmlStr;
+    }
+  }
+
+  // 우선 로컬 스토리지의 스냅샷을 사용하고, 없으면 동일한 워크스페이스의
+  // `itinerary-create.html`을 fetch하여 그 안의 `<table class="plan">`를 추출해서 표시합니다.
+  (async function(){
+    const planHTML = localStorage.getItem('itineraryPlanHTML');
+    if(planHTML){
+      renderFromHTMLSnapshot(planHTML);
+      return;
+    }
+
+    try{
+      const resp = await fetch('itinerary-create.html');
+      if(resp.ok){
+        const txt = await resp.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(txt, 'text/html');
+        const table = doc.querySelector('table.plan');
+        if(table){
+          // table.outerHTML에는 thead/tbody가 포함되므로 기존 렌더러로 처리 가능
+          renderFromHTMLSnapshot(table.outerHTML);
+          return;
+        }
+      }
+    }catch(e){
+      // fetch 실패 시 폴백으로 아래 기본 메시지를 사용
+      console.warn('itinerary-output: failed to fetch itinerary-create.html', e);
+    }
+
+    headRow.innerHTML = '<th>일정</th>';
+    body.innerHTML = '<tr><td>생성 페이지에서 일정을 생성 후 다음으로 이동해 주세요.</td></tr>';
+  })();
+
+  // --- 드래그 금지 ---
+  document.querySelectorAll('[draggable], .item').forEach(el => el.setAttribute('draggable','false'));
+
+  // --- 내보내기: body의 일정만 JPG로 출력 (html2canvas) ---
+  function downloadBlob(blob, filename){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(()=> URL.revokeObjectURL(a.href), 3000);
+  }
+  document.getElementById('btnExport').addEventListener('click', async () => {
+    const target = document.getElementById('exportTarget');
+    if(!window.html2canvas){
+      alert('내보내기 스크립트 로드 전입니다. 잠시 후 다시 시도해 주세요.');
+      return;
+    }
+    const canvas = await window.html2canvas(target, {backgroundColor:'#111'});
+    canvas.toBlob((blob)=>{
+      if(blob) downloadBlob(blob, 'itinerary.jpg');
+      else alert('이미지 변환에 실패했습니다.');
+    }, 'image/jpeg', 0.95);
+  });
+
+  // --- 등록: 모달 -> 추가 버튼 클릭 시 alert + 닫기 ---
+  const regModal = document.getElementById('regModal');
+  const regCancel = document.getElementById('regCancel');
+  const regConfirm = document.getElementById('regConfirm');
+  document.getElementById('btnRegister').addEventListener('click', () => {
+    regModal.style.display = 'flex';
+    document.getElementById('planName').focus();
+  });
+  regCancel.addEventListener('click', ()=> regModal.style.display='none');
+  regConfirm.addEventListener('click', ()=> {
+    const name = (document.getElementById('planName').value || '').trim();
+    regModal.style.display = 'none';
+    alert('일정 추가 완료!' + (name? (' ['+name+']') : ''));
+  });
+  regModal.addEventListener('click', (e)=>{
+    if(e.target === regModal){ regModal.style.display = 'none'; }
+  });
+
+})();
+</script>
+</body>
+</html>

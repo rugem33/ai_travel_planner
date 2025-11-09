@@ -1,0 +1,115 @@
+
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TRAIVEL - 활동시간 설정</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="script.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="brand"><a href="index.html">TRAIVEL</a></div>
+  <nav class="nav" style="display:none"></nav>
+  <div class="auth">
+    <a class="btn ghost" href="login.html">로그인</a>
+    <a class="btn primary" href="signup.html">회원가입</a>
+  </div>
+</header>
+
+<main class="container page-wrap">
+  <aside class="side-nav">
+<div class="brand">TRAIVEL</div>
+<a href="flights.html">항공</a>
+<a href="hotels.html">숙소</a>
+<a href="activity-time.html" aria-current="page">활동시간 설정</a>
+<a href="attractions.html">관광지</a>
+<a href="restaurants.html">식당</a>
+<a href="itinerary-create.html">일정 생성 및 편집</a>
+<a href="itinerary-output.html">일정 출력</a>
+</aside>
+  <section>
+    <h1 class="h1">활동시간 설정</h1>
+    <p class="hint">항공편 출발/복귀일을 기준으로 일자를 생성합니다. (출처: 저장된 항공편 날짜)</p>
+
+    <div class="list-center">
+      <div class="table-card">
+        <table class="activity" aria-label="활동시간 설정">
+          <thead>
+            <tr>
+              <th style="width:18%">일자</th>
+              <th style="width:12%">요일</th>
+              <th style="width:35%">시작시간</th>
+              <th style="width:35%">종료시간</th>
+            </tr>
+          </thead>
+          <tbody id="activityRows">
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>© 2025 TRAIVEL</span>
+  </div>
+</footer>
+
+<a class="btn primary next-fab" href="attractions.html">다음</a>
+
+<script>
+(function(){
+  const DOW = ['일','월','화','수','목','금','토'];
+  function parseDate(s){ const ok = /^\d{4}-\d{2}-\d{2}$/.test(s||''); if(!ok) return null; const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
+  function fmt(d){ const y=d.getFullYear(); const m=('0'+(d.getMonth()+1)).slice(-2); const da=('0'+d.getDate()).slice(-2); return y+'-'+m+'-'+da; }
+  function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+
+  const depart = localStorage.getItem('flightDepartDate');
+  const ret = localStorage.getItem('flightReturnDate');
+  const tbody = document.getElementById('activityRows');
+
+  const sd = parseDate(depart);
+  const ed = parseDate(ret);
+
+  if(!sd || !ed || ed < sd){ buildRow(new Date()); }
+  else { for(let i=0, x=sd; x<=ed; i++, x=addDays(sd,i)) buildRow(x); }
+
+  function buildRow(d){ 
+    const tr = document.createElement('tr');
+    const dow = DOW[d.getDay()];
+    tr.innerHTML = 
+      '<td>'+fmt(d)+'</td>' +
+      '<td>'+dow+'</td>' +
+      '<td><div class="time-input">' +
+        '<input type="number" min="0" max="23" value="9" aria-label="시작 시(시)" /> :' +
+        '<input type="number" min="0" max="59" value="0" aria-label="시작 분(분)" />' +
+        '<div class="stepper"><button type="button" class="up">▲</button><button type="button" class="down">▼</button></div>' +
+      '</div></td>' +
+      '<td><div class="time-input">' +
+        '<input type="number" min="0" max="23" value="18" aria-label="종료 시(시)" /> :' +
+        '<input type="number" min="0" max="59" value="0" aria-label="종료 분(분)" />' +
+        '<div class="stepper"><button type="button" class="up">▲</button><button type="button" class="down">▼</button></div>' +
+      '</div></td>';
+    tbody.appendChild(tr);
+  }
+
+  tbody.addEventListener('click', (e)=>{ 
+    const btn = e.target.closest('button'); if(!btn) return;
+    const wrap = btn.closest(' .time-input'); if(!wrap) return;
+    const inputs = wrap.querySelectorAll('input[type="number"]');
+    const isUp = btn.classList.contains('up');
+    inputs.forEach((inp, idx)=>{ 
+      const min = Number(inp.min), max = Number(inp.max);
+      const step = (idx===0 ? 1 : 5);
+      let v = Number(inp.value || 0) + (isUp ? step : -step);
+      if(v > max) v = max; if(v < min) v = min;
+      inp.value = v;
+    });
+  });
+})();
+</script>
+</body>
+</html>

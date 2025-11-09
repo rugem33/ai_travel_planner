@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TRAIVEL - 홈</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="site-header">
+  <div class="brand"><a href="index.html">TRAIVEL</a></div>
+  <nav class="nav"></nav>
+  <div class="auth">
+    <a class="btn ghost" href="login.html">로그인</a>
+    <a class="btn primary" href="signup.html">회원가입</a>
+  </div>
+</header>
+
+<main class="hero">
+  <h1 class="h1" style="margin-bottom:12px">여행 검색</h1>
+  <div class="search-card">
+    <!-- 상단 행: 출발/도착 공항 + 인원수 -->
+    <div class="row top">
+      <div class="field">
+        <label for="depAir">출발 공항</label>
+        <input id="depAir" placeholder="예) ICN (인천)" />
+      </div>
+      <div class="field">
+        <label for="arrAir">도착 공항</label>
+        <input id="arrAir" placeholder="예) NRT (나리타)" />
+      </div>
+      <div class="field">
+        <label for="pax">인원 수</label>
+        <input id="pax" type="number" min="1" step="1" value="1" />
+      </div>
+    </div>
+
+    <!-- 하단 행: 출발/복귀 일자 -->
+    <div class="row bottom">
+      <div class="field">
+        <label for="departDate">출발 일자</label>
+        <input id="departDate" type="date" />
+      </div>
+      <div class="field">
+        <label for="returnDate">복귀 일자</label>
+        <input id="returnDate" type="date" />
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="btnReset" type="button">초기화</button>
+      <a class="btn primary" id="btnSearch" href="flights.html">검색</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>© 2025 TRAIVEL</span>
+    <a href="flights.html">항공으로 이동</a>
+  </div>
+</footer>
+
+<script>
+(function(){
+  const dep = document.getElementById('departDate');
+  const ret = document.getElementById('returnDate');
+  const btn = document.getElementById('btnSearch');
+  const reset = document.getElementById('btnReset');
+
+  // 검색 버튼 클릭 시 flights로 날짜 전달 & localStorage 저장
+  function updateHref(){
+    const params = new URLSearchParams();
+    if(dep.value) params.set('depart_date', dep.value);
+    if(ret.value) params.set('return_date', ret.value);
+    btn.href = 'flights.html' + (params.toString() ? ('?' + params.toString()) : '');
+  }
+  dep.addEventListener('change', ()=>{
+    localStorage.setItem('flightDepartDate', dep.value);
+    updateHref();
+  });
+  ret.addEventListener('change', ()=>{
+    localStorage.setItem('flightReturnDate', ret.value);
+    updateHref();
+  });
+  updateHref();
+
+  // 초기화
+  reset.addEventListener('click', ()=>{
+    document.getElementById('depAir').value='';
+    document.getElementById('arrAir').value='';
+    document.getElementById('pax').value='1';
+    dep.value=''; ret.value='';
+    localStorage.removeItem('flightDepartDate');
+    localStorage.removeItem('flightReturnDate');
+    updateHref();
+  });
+
+  // 기존 저장된 날짜가 있으면 표시
+  const savedD = localStorage.getItem('flightDepartDate');
+  const savedR = localStorage.getItem('flightReturnDate');
+  if(savedD) dep.value = savedD;
+  if(savedR) ret.value = savedR;
+  updateHref();
+})();
+</script>
+</body>
+</html>

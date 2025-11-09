@@ -1,0 +1,279 @@
+
+<!DOCTYPE html>
+
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TRAIVEL - 항공</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="script.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="brand"><a href="index.html">TRAIVEL</a></div>
+      <!-- 상단 공용 네비게이션은 이 페이지에서 숨김 -->
+      <nav class="nav" style="display:none"></nav>
+      <div class="auth">
+        <a class="btn ghost" href="login.html">로그인</a>
+        <a class="btn primary" href="signup.html">회원가입</a>
+      </div>
+    </header>
+
+    <main class="container flights-wrap">
+      <!-- 좌측 붙박이 세로 네비 (마이페이지 삭제) -->
+      <aside class="side-nav">
+        <div class="brand">TRAIVEL</div>
+        <a aria-current="page" href="flights.html">항공</a>
+        <a href="hotels.html">숙소</a>
+        <a href="activity-time.html">활동시간 설정</a>
+        <a href="attractions.html">관광지</a>
+        <a href="restaurants.html">식당</a>
+        <a href="itinerary-create.html">일정 생성 및 편집</a>
+        <a href="itinerary-output.html">일정 출력</a>
+      </aside>
+
+      <!-- 우측 본문 -->
+      <section>
+        <h1 class="h1">항공사 검색</h1>
+        <!-- 검색(좌측) + 검색 버튼(중간) + 정렬(우측) -->
+
+        <!-- 중앙 목록: 테이블 (API 연동 대비) -->
+        <div class="table-head">
+          <form class="toolbar-grid" id="searchForm" onsubmit="return false;" role="search">
+            <input id="q" placeholder="항공사, 편명, 경로 검색" type="search" />
+            <button class="btn" id="btnSearch" type="button">검색</button>
+            <label>정렬
+              <select id="sort">
+                <option value="depart">출발시간</option>
+                <option value="priceAsc">가격 낮은순</option>
+                <option value="priceDesc">가격 높은순</option>
+              </select>
+            </label>
+          </form>
+        </div>
+
+        <div class="list-center">
+          <div class="table-card">
+            <table aria-label="항공편 목록" class="flights">
+              <thead>
+                <tr>
+                  <th style="width:14%">항공사</th>
+                  <th style="width:18%">편명</th>
+                  <th style="width:28%">구간</th>
+                  <th style="width:20%">시간</th>
+                  <th style="width:20%; text-align:right">가격</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="flightRows">
+                <!-- 예시 데이터: data-* 속성 포함 (정렬/검색 용) -->
+                <tr data-airline="TRAIVEL AIR" data-arrive="11:30" data-code="TR101" data-depart="09:00" data-from="ICN" data-price="120000" data-to="NRT">
+                  <td>TRAIVEL AIR</td>
+                  <td>TR101</td>
+                  <td>ICN → NRT</td>
+                  <td>09:00 → 11:30</td>
+                  <td style="text-align:right">₩120,000</td>
+                  <td><button class="btn primary">선택</button></td>
+                </tr>
+                <tr data-airline="TRAIVEL AIR" data-arrive="14:40" data-code="TR203" data-depart="12:10" data-from="ICN" data-price="135000" data-to="NRT">
+                  <td>TRAIVEL AIR</td>
+                  <td>TR203</td>
+                  <td>ICN → NRT</td>
+                  <td>12:10 → 14:40</td>
+                  <td style="text-align:right">₩135,000</td>
+                  <td><button class="btn primary">선택</button></td>
+                </tr>
+                <tr data-airline="TR STAR" data-arrive="08:45" data-code="TS330" data-depart="07:40" data-from="GMP" data-price="68000" data-to="CJU">
+                  <td>TR STAR</td>
+                  <td>TS330</td>
+                  <td>GMP → CJU</td>
+                  <td>07:40 → 08:45</td>
+                  <td style="text-align:right">₩68,000</td>
+                  <td><button class="btn primary">선택</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 우측: 선택한 항공편 정보 패널 -->
+          <aside class="detail-card" id="flightDetail" aria-hidden="true">
+            <div class="detail-inner">
+              <h2 class="h2">선택한 항공편</h2>
+              <div class="empty">아직 항공편을 선택하지 않았습니다.</div>
+              <div class="info" style="display:none">
+                <p><strong class="airline"></strong> <span class="code muted"></span></p>
+                <p class="route"></p>
+                <p>출발: <span class="depart"></span></p>
+                <p>도착: <span class="arrive"></span></p>
+                <p>가격: <strong class="price"></strong></p>
+                <div class="actions">
+                  <button class="btn primary" id="confirmFlight">이 항공편 선택</button>
+                  <button class="btn" id="clearFlight">지우기</button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>© 2025 TRAIVEL</span>
+      </div>
+    </footer>
+
+    <!-- 우측 하단 다음 버튼 -->
+    <a class="btn primary next-fab" href="hotels.html">다음</a>
+
+    <script>
+      (function(){
+        const tbody = document.getElementById('flightRows');
+        const sortSel = document.getElementById('sort');
+        const q = document.getElementById('q');
+        const btnSearch = document.getElementById('btnSearch');
+
+        const detailCard = document.getElementById('flightDetail');
+        const detailEmpty = detailCard.querySelector('.empty');
+        const detailInfo = detailCard.querySelector('.info');
+        const detail = {
+          airline: detailCard.querySelector('.airline'),
+          code: detailCard.querySelector('.code'),
+          route: detailCard.querySelector('.route'),
+          depart: detailCard.querySelector('.depart'),
+          arrive: detailCard.querySelector('.arrive'),
+          price: detailCard.querySelector('.price')
+        };
+
+        function timeToMin(t){ const [h,m] = t.split(':').map(Number); return h*60+m; }
+
+        function getRows(){ return Array.from(tbody.querySelectorAll('tr')); }
+
+        function render(rows){
+          tbody.innerHTML = '';
+          rows.forEach(r => tbody.appendChild(r));
+          attachRowButtons();
+        }
+
+        function applySearchAndSort(){
+          const kw = (q.value||'').trim().toLowerCase();
+          let rows = getRows();
+
+          // filter
+          if(kw){
+            rows = rows.filter(r => {
+              const s = [
+                r.dataset.airline, r.dataset.code,
+                r.dataset.from, r.dataset.to
+              ].join(' ').toLowerCase();
+              return s.includes(kw);
+            });
+          }
+
+          // sort
+          const mode = sortSel.value;
+          rows.sort((a,b)=>{
+            if(mode === 'depart'){
+              return timeToMin(a.dataset.depart) - timeToMin(b.dataset.depart);
+            }else if(mode === 'priceAsc'){
+              return Number(a.dataset.price) - Number(b.dataset.price);
+            }else if(mode === 'priceDesc'){
+              return Number(b.dataset.price) - Number(a.dataset.price);
+            }
+            return 0;
+          });
+
+          render(rows);
+        }
+
+        // click handlers for row buttons
+        function attachRowButtons(){
+          const buttons = tbody.querySelectorAll('button.select-flight');
+          buttons.forEach(btn => {
+            btn.removeEventListener('click', onSelectClick);
+            btn.addEventListener('click', onSelectClick);
+          });
+        }
+
+        function onSelectClick(e){
+          const btn = e.currentTarget;
+          const tr = btn.closest('tr');
+          selectFlight(tr);
+        }
+
+        function selectFlight(tr){
+          if(!tr) return;
+          // highlight
+          getRows().forEach(r => r.classList.remove('selected'));
+          tr.classList.add('selected');
+
+          // populate detail panel
+          detail.airline.textContent = tr.dataset.airline || tr.cells[0].textContent;
+          detail.code.textContent = tr.dataset.code ? `(${tr.dataset.code})` : '';
+          detail.route.textContent = tr.cells[2].textContent;
+          detail.depart.textContent = tr.dataset.depart || '';
+          detail.arrive.textContent = tr.dataset.arrive || '';
+          detail.price.textContent = tr.dataset.price ? `₩${Number(tr.dataset.price).toLocaleString()}` : tr.cells[4].textContent;
+
+          detailEmpty.style.display = 'none';
+          detailInfo.style.display = '';
+          detailCard.setAttribute('aria-hidden', 'false');
+
+          // store minimal selection in localStorage (optional)
+          try{ localStorage.setItem('selectedFlight', JSON.stringify({code: tr.dataset.code, airline: tr.dataset.airline, price: tr.dataset.price})); }catch(_){ }
+        }
+
+        // confirm / clear buttons in detail panel
+        const confirmBtn = document.getElementById('confirmFlight');
+        const clearBtn = document.getElementById('clearFlight');
+        confirmBtn.addEventListener('click', ()=>{
+          alert('프론트엔드 시연: 선택된 항공편이 저장되었습니다. (백엔드 연동 필요)');
+        });
+        clearBtn.addEventListener('click', ()=>{
+          getRows().forEach(r => r.classList.remove('selected'));
+          detailEmpty.style.display = '';
+          detailInfo.style.display = 'none';
+          detailCard.setAttribute('aria-hidden', 'true');
+          try{ localStorage.removeItem('selectedFlight'); }catch(_){ }
+        });
+
+        sortSel.addEventListener('change', applySearchAndSort);
+        btnSearch.addEventListener('click', applySearchAndSort);
+        q.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); applySearchAndSort(); }});
+
+        // initial
+        applySearchAndSort();
+
+        // add select-flight class to existing buttons (in case rows are static in HTML)
+        function seedButtons(){
+          tbody.querySelectorAll('tr').forEach(tr=>{
+            const btn = tr.querySelector('button.btn.primary');
+            if(btn) btn.classList.add('select-flight');
+          });
+        }
+        seedButtons();
+        attachRowButtons();
+
+        // restore selection from localStorage if any
+        try{
+          const sel = JSON.parse(localStorage.getItem('selectedFlight'));
+          if(sel && sel.code){
+            const row = getRows().find(r=>r.dataset.code === sel.code);
+            if(row) selectFlight(row);
+          }
+        }catch(_){ }
+      })();
+
+      // store depart/return from URL to localStorage
+      (function(){
+        const p = new URLSearchParams(location.search);
+        const d = p.get('depart_date'); const r = p.get('return_date');
+        if(d) localStorage.setItem('flightDepartDate', d);
+        if(r) localStorage.setItem('flightReturnDate', r);
+      })();
+    </script>
+  </body>
+</html>
+
+

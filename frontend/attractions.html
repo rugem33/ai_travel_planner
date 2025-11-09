@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="utf-8"/>
+	<meta content="width=device-width, initial-scale=1" name="viewport"/>
+	<title>
+	TRAIVEL - 관광지
+	</title>
+	<link href="styles.css" rel="stylesheet"/>
+	<script defer="" src="script.js">
+	</script>
+</head>
+<body class="attractions-page">
+	<header class="site-header">
+	<div class="brand">
+		<a href="index.html">
+		TRAIVEL
+		</a>
+	</div>
+	<nav class="nav" style="display:none">
+	</nav>
+	<div class="auth">
+		<a class="btn ghost" href="login.html">
+		로그인
+		</a>
+		<a class="btn primary" href="signup.html">
+		회원가입
+		</a>
+	</div>
+	</header>
+	<main class="container page-wrap">
+	<aside class="side-nav">
+		<div class="brand">
+		TRAIVEL
+		</div>
+		<a href="flights.html">
+		항공
+		</a>
+		<a href="hotels.html">
+		숙소
+		</a>
+		<a href="activity-time.html">
+		활동시간 설정
+		</a>
+		<a aria-current="page" href="attractions.html">
+		관광지
+		</a>
+		<a href="restaurants.html">
+		식당
+		</a>
+		<a href="itinerary-create.html">
+		일정 생성 및 편집
+		</a>
+		<a href="itinerary-output.html">
+		일정 출력
+		</a>
+	</aside>
+	<section>
+		<h1 class="h1">
+		관광지
+		</h1>
+		<!-- 상단: 검색 -->
+		<!-- 검색 아래: 좌측 하단 필터 버튼 / 우측 하단 정렬 -->
+		<!-- 목록: 중앙 테이블 -->
+		<div class="table-head">
+		<form class="toolbar-grid" onsubmit="return false;" role="search">
+			<input id="q" placeholder="관광지명, 지역, 키워드 검색" type="search"/>
+			<button class="btn" id="btnSearch" type="button">
+			검색
+			</button>
+		</form>
+		<div class="filters-sort">
+			<div class="filters-left">
+			<div aria-expanded="false" class="filter-pop" id="filterPop">
+				<button class="btn" id="btnFilter" type="button">
+				필터
+				</button>
+				<div aria-label="필터" class="filter-panel" role="dialog">
+				<div class="filter-field">
+					<label for="fSmoking">
+					흡연 가능 여부
+					</label>
+					<select id="fSmoking">
+					<option value="">
+						전체
+					</option>
+					<option value="yes">
+						흡연 가능
+					</option>
+					<option value="no">
+						흡연 불가
+					</option>
+					</select>
+				</div>
+				<div class="filter-field">
+					<label for="fCategory">
+					카테고리
+					</label>
+					<select id="fCategory">
+					<option value="">
+						전체
+					</option>
+					<option value="박물관">
+						박물관
+					</option>
+					<option value="자연">
+						자연
+					</option>
+					<option value="쇼핑">
+						쇼핑
+					</option>
+					<option value="유적">
+						유적
+					</option>
+					</select>
+				</div>
+				<div class="filter-actions">
+					<button class="btn ghost" id="fReset" type="button">
+					초기화
+					</button>
+					<button class="btn primary" id="fApply" type="button">
+					적용
+					</button>
+				</div>
+				</div>
+			</div>
+			</div>
+			<div class="filters-right">
+			<label>
+				정렬
+				<select id="sort">
+				<option value="popularDesc">
+					인기도 높은순
+				</option>
+				<option value="nameAsc">
+					이름(가나다)
+				</option>
+				<option value="areaAsc">
+					지역(가나다)
+				</option>
+				</select>
+			</label>
+			</div>
+		</div>
+		</div>
+		<div class="list-center">
+		<div class="table-card">
+			<table aria-label="관광지 목록" class="attractions">
+			<thead>
+				<tr>
+				<th style="width:40%">
+					관광지
+				</th>
+				<th style="width:20%">
+					지역
+				</th>
+				<th style="width:20%">
+					카테고리
+				</th>
+				<th style="width:20%; text-align:right">
+					인기도
+				</th>
+				<th>
+				</th>
+				</tr>
+			</thead>
+			<tbody id="attrRows">
+				<!-- 예시 데이터: 필터/정렬 확인용 -->
+				<tr data-area="도심" data-category="박물관" data-name="국립박물관" data-popular="92" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					국립박물관
+				</td>
+				<td>
+					도심
+				</td>
+				<td>
+					박물관
+				</td>
+				<td style="text-align:right">
+					92
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="강변" data-category="쇼핑" data-name="스카이 쇼핑몰" data-popular="78" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					스카이 쇼핑몰
+				</td>
+				<td>
+					강변
+				</td>
+				<td>
+					쇼핑
+				</td>
+				<td style="text-align:right">
+					78
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="해변" data-category="자연" data-name="선셋 파크" data-popular="88" data-smoking="yes">
+				<td>
+					<span class="img-ph">
+					</span>
+					선셋 파크
+				</td>
+				<td>
+					해변
+				</td>
+				<td>
+					자연
+				</td>
+				<td style="text-align:right">
+					88
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="교외" data-category="유적" data-name="고성 유적지" data-popular="85" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					고성 유적지
+				</td>
+				<td>
+					교외
+				</td>
+				<td>
+					유적
+				</td>
+				<td style="text-align:right">
+					85
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+			</tbody>
+			</table>
+		</div>
+
+		<!-- 우측: 선택한 관광지 정보 패널 -->
+		<aside class="detail-card" id="attrDetail" aria-hidden="true">
+			<div class="detail-inner">
+				<h2 class="h2">선택한 관광지</h2>
+				<div class="empty">아직 관광지를 선택하지 않았습니다.</div>
+				<div class="info" style="display:none">
+					<p><strong class="name"></strong> <span class="muted cat"></span></p>
+					<p class="area muted"></p>
+					<p>인기도: <strong class="popular"></strong></p>
+					<div class="actions">
+						<button class="btn primary" id="confirmAttr">이 관광지 선택</button>
+						<button class="btn" id="clearAttr">지우기</button>
+					</div>
+				</div>
+			</div>
+		</aside>
+		</div>
+		<p class="hint" style="margin-top:10px;color:var(--muted)">
+		※ 추후 구글 맵 API로 이미지/목록을 불러오도록 변경 예정
+		</p>
+	</section>
+	</main>
+	<footer class="site-footer">
+	<div class="footer-inner">
+		<span>
+		© 2025 TRAIVEL
+		</span>
+	</div>
+	</footer>
+	<a class="btn primary next-fab" href="restaurants.html">
+	다음
+	</a>
+	<script>
+	(function(){
+	const q = document.getElementById('q');
+	const btnSearch = document.getElementById('btnSearch');
+	const sortSel = document.getElementById('sort');
+	const tbody = document.getElementById('attrRows');
+
+	const pop = document.getElementById('filterPop');
+	const btnFilter = document.getElementById('btnFilter');
+	const fSmoking = document.getElementById('fSmoking');
+	const fCategory = document.getElementById('fCategory');
+	const fApply = document.getElementById('fApply');
+	const fReset = document.getElementById('fReset');
+
+	function getRows(){ return Array.from(tbody.querySelectorAll('tr')); }
+	function render(rows){ tbody.innerHTML = ''; rows.forEach(r=>tbody.appendChild(r)); }
+
+	function apply(){
+		const kw = (q.value||'').trim().toLowerCase();
+		let rows = getRows();
+
+		// filter: smoking + category
+		rows = rows.filter(r => {
+			const smoking = fSmoking.value;
+			const cat = fCategory.value;
+			let ok = true;
+			if(smoking && r.dataset.smoking !== smoking) ok = false;
+			if(cat && r.dataset.category !== cat) ok = false;
+			if(kw){
+				const s = (r.dataset.name + ' ' + r.dataset.area + ' ' + r.dataset.category).toLowerCase();
+				if(!s.includes(kw)) ok = false;
+			}
+			return ok;
+		});
+
+		// sort
+		const mode = sortSel.value;
+		rows.sort((a,b)=>{
+			if(mode === 'popularDesc'){
+				return Number(b.dataset.popular) - Number(a.dataset.popular);
+			}else if(mode === 'nameAsc'){
+				return a.dataset.name.localeCompare(b.dataset.name, 'ko');
+			}else if(mode === 'areaAsc'){
+				return a.dataset.area.localeCompare(b.dataset.area, 'ko');
+			}
+			return 0;
+		});
+
+		render(rows);
+	}
+
+	// events
+	btnSearch.addEventListener('click', apply);
+	sortSel.addEventListener('change', apply);
+	q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
+
+	// filter popover
+	btnFilter.addEventListener('click', ()=>{
+		pop.setAttribute('aria-expanded', pop.getAttribute('aria-expanded')==='true' ? 'false' : 'true');
+	});
+	fApply.addEventListener('click', ()=>{ pop.setAttribute('aria-expanded','false'); apply(); });
+	fReset.addEventListener('click', ()=>{
+		fSmoking.value = '';
+		fCategory.value = '';
+		apply();
+	});
+	document.addEventListener('click', (e)=>{
+		if(!pop.contains(e.target) && pop.getAttribute('aria-expanded')==='true'){
+			pop.setAttribute('aria-expanded','false');
+		}
+	});
+
+	// init
+	apply();
+})();
+
+// selection/detail panel for attractions
+(function(){
+	const tbody = document.getElementById('attrRows');
+	const detail = document.getElementById('attrDetail');
+	if(!tbody || !detail) return;
+	const empty = detail.querySelector('.empty');
+	const info = detail.querySelector('.info');
+	const fields = {
+		name: detail.querySelector('.name'),
+		cat: detail.querySelector('.cat'),
+		area: detail.querySelector('.area'),
+		popular: detail.querySelector('.popular')
+	};
+
+	function attach(){
+		tbody.querySelectorAll('button.btn.primary').forEach(btn=>{
+			btn.classList.add('select-attr');
+			btn.removeEventListener('click', onClick);
+			btn.addEventListener('click', onClick);
+		});
+	}
+	function onClick(e){
+		const tr = e.currentTarget.closest('tr');
+		if(!tr) return;
+		tbody.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));
+		tr.classList.add('selected');
+		fields.name.textContent = tr.dataset.name || tr.cells[0].textContent;
+		fields.cat.textContent = tr.dataset.category || '';
+		fields.area.textContent = tr.dataset.area || '';
+		fields.popular.textContent = tr.dataset.popular || '';
+		empty.style.display = 'none'; info.style.display = '';
+		detail.setAttribute('aria-hidden','false');
+		try{ localStorage.setItem('selectedAttraction', JSON.stringify({name: tr.dataset.name})); }catch(_){ }
+	}
+
+	document.getElementById('confirmAttr').addEventListener('click', ()=>{
+		alert('프론트엔드 시연: 선택된 관광지가 저장되었습니다.');
+	});
+	document.getElementById('clearAttr').addEventListener('click', ()=>{
+		tbody.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));
+		empty.style.display = ''; info.style.display = 'none'; detail.setAttribute('aria-hidden','true');
+		try{ localStorage.removeItem('selectedAttraction'); }catch(_){ }
+	});
+
+	attach();
+	try{ const sel = JSON.parse(localStorage.getItem('selectedAttraction')); if(sel && sel.name){ const r = Array.from(tbody.querySelectorAll('tr')).find(x=>x.dataset.name===sel.name); if(r) r.querySelector('button.btn.primary').click(); } }catch(_){ }
+})();
+	</script>
+</body>
+</html>

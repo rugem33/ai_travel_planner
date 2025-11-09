@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="utf-8"/>
+	<meta content="width=device-width, initial-scale=1" name="viewport"/>
+	<title>
+	TRAIVEL - 일정 생성 및 출력
+	</title>
+	<link href="styles.css" rel="stylesheet"/>
+	<script defer="" src="script.js">
+	</script>
+</head>
+<body>
+	<header class="site-header">
+	<div class="brand">
+		<a href="index.html">
+		TRAIVEL
+		</a>
+	</div>
+	<nav class="nav" style="display:none">
+	</nav>
+	<div class="auth">
+		<a class="btn ghost" href="login.html">
+		로그인
+		</a>
+		<a class="btn primary" href="signup.html">
+		회원가입
+		</a>
+	</div>
+	</header>
+	<main class="container page-wrap">
+	<aside class="side-nav">
+		<div class="brand">
+		TRAIVEL
+		</div>
+		<a href="flights.html">
+		항공
+		</a>
+		<a href="hotels.html">
+		숙소
+		</a>
+		<a href="activity-time.html">
+		활동시간 설정
+		</a>
+		<a href="attractions.html">
+		관광지
+		</a>
+		<a href="restaurants.html">
+		식당
+		</a>
+		<a aria-current="page" href="itinerary-create.html">
+		일정 생성 및 편집
+		</a>
+		<!-- '일정 편집' 항목 제거 -->
+		<a href="itinerary-output.html">
+		일정 출력
+		</a>
+	</aside>
+	<section>
+		<div class="header-row">
+		<h1 class="h1">
+			일정 생성
+		</h1>
+		<div class="create-actions">
+			<button class="btn primary create" id="btnCreate">
+			생성
+			</button>
+		</div>
+		</div>
+		<div class="list-center">
+		<div class="table-card">
+			<table aria-label="여행 일정" class="plan">
+			<thead>
+				<tr id="dateHeadRow">
+				<!-- JS로 각 여행 일자 헤더 생성 -->
+				</tr>
+			</thead>
+			<tbody id="planBody">
+				<!-- JS로 각 일자별 여행 요소 생성 -->
+			</tbody>
+			</table>
+		</div>
+		</div>
+		<p class="muted" style="margin-top:10px">
+		※ 드래그&amp;드롭으로 위치를 바꾸고, 생성 버튼 클릭 시 현재 순서를 기반으로 AI 재생성 예정입니다. 교통편은 드래그 불가.
+		</p>
+	</section>
+	</main>
+	<footer class="site-footer">
+	<div class="footer-inner">
+		<span>
+		© 2025 TRAIVEL
+		</span>
+	</div>
+	</footer>
+	</a>
+	<script>
+	(function(){
+	// 생성 버튼: 데모 알림 (현재 순서를 요약해서 보여줌)
+	document.getElementById('btnCreate').addEventListener('click', function(){
+		const summary = collectOrderSummary();
+		alert('AI 일정 재생성 (데모)\n\n' + summary);
+		// 저장 자동화: 생성 버튼 클릭 시에도 현재 테이블 스냅샷을 저장
+		savePlanSnapshot();
+	});
+
+	function parseDate(s){
+		const ok = /^\d{4}-\d{2}-\d{2}$/.test(s||'');
+		if(!ok) return null;
+		const [y,m,d] = s.split('-').map(Number);
+		return new Date(y, m-1, d);
+	}
+	function fmt(d){
+		const y=d.getFullYear();
+		const m=('0'+(d.getMonth()+1)).slice(-2);
+		const da=('0'+d.getDate()).slice(-2);
+		return y+'-'+m+'-'+da;
+	}
+	function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+
+	const depart = localStorage.getItem('flightDepartDate');
+	const ret = localStorage.getItem('flightReturnDate');
+	const sd = parseDate(depart) || new Date();
+	const ed = parseDate(ret) || addDays(sd, 2); // 최소 3일 예시
+
+	// 날짜 헤더 생성
+	const headRow = document.getElementById('dateHeadRow');
+	const dates = [];
+	for(let i=0, x=sd; x<=ed; i++, x=addDays(sd,i)){
+		dates.push(fmt(x));
+		const th = document.createElement('th');
+		th.textContent = fmt(x);
+		headRow.appendChild(th);
+	}
+
+	// 샘플 데이터 (요소 + 교통편은 중간에 자동 삽입)
+	const sampleByDate = {};
+	dates.forEach(d => sampleByDate[d] = []);
+	// 각 날짜별 요소 예시
+	sampleByDate[dates[0]].push(
+		{ type:'item', category:'관광지', name:'국립박물관', time:'09:30 ~ 11:30' },
+		{ type:'item', category:'식당',   name:'스시 하나',   time:'12:30 ~ 13:30' },
+		{ type:'item', category:'관광지', name:'선셋 파크',   time:'15:00 ~ 17:00' }
+	);
+	if (dates[1]) sampleByDate[dates[1]].push(
+		{ type:'item', category:'관광지', name:'고성 유적지', time:'10:00 ~ 12:00' },
+		{ type:'item', category:'식당',   name:'제주 고기국수', time:'12:30 ~ 13:30' },
+		{ type:'item', category:'숙소',   name:'트래이벨 호텔', time:'22:00 ~ 07:00' }
+	);
+	if (dates[2]) sampleByDate[dates[2]].push(
+		{ type:'item', category:'관광지', name:'스카이 쇼핑몰', time:'11:00 ~ 13:00' },
+		{ type:'item', category:'식당',   name:'카페 미도리',   time:'15:30 ~ 16:30' }
+	);
+
+	// 본문 렌더
+	const body = document.getElementById('planBody');
+	const tr = document.createElement('tr');
+	dates.forEach(d=>{
+		const td = document.createElement('td');
+		td.className = 'col';
+		td.dataset.date = d;
+		body.appendChild(tr);
+		tr.appendChild(td);
+		renderColumn(td, sampleByDate[d]);
+	});
+
+	// 요소/교통편 렌더
+	function renderColumn(col, list){
+		col.innerHTML = '';
+		for(let i=0;i<list.length;i++){
+			const it = list[i];
+			if(it.type === 'item'){
+				col.appendChild(renderItem(it));
+				// 다음 요소가 있다면 교통편 삽입
+				if(i < list.length-1){
+					col.appendChild(renderTransport({ mode:'도보', minutes:10 }));
+				}
+			}
+		}
+	}
+
+	function renderItem(it){
+		const el = document.createElement('div');
+		el.className = 'item';
+		el.setAttribute('draggable', 'true');
+		el.dataset.category = it.category;
+		el.dataset.name = it.name;
+		el.dataset.time = it.time;
+		el.innerHTML = '<div class="thumb" aria-hidden="true"></div>' +
+									'<div class="meta">' +
+									'<div class="cat">'+it.category+'</div>' +
+									'<div class="name">'+it.name+'</div>' +
+									'<div class="time">'+it.time+'</div>' +
+									'</div>';
+		return el;
+	}
+
+	// 교통편은 더 작고, 드래그 불가
+	function renderTransport(t){
+		const el = document.createElement('div');
+		el.className = 'transport';
+		el.setAttribute('aria-roledescription','transport');
+		el.innerHTML = '<span class="badge">'+t.mode+'</span>' +
+									'<span>'+t.minutes+'분</span>' +
+									'<span class="sep" aria-hidden="true"></span>';
+		return el;
+	}
+
+	// DnD 구현
+	let dragEl = null;
+	document.addEventListener('dragstart', (e)=>{
+		const target = e.target.closest('.item');
+		if(!target) return;
+		dragEl = target;
+		e.dataTransfer.effectAllowed = 'move';
+		e.dataTransfer.setData('text/plain', target.dataset.name);
+		setTimeout(()=> target.classList.add('dragging'), 0);
+	});
+	document.addEventListener('dragend', (e)=>{
+		if(dragEl){ dragEl.classList.remove('dragging'); dragEl = null; }
+		rebuildTransports();
+		savePlanSnapshot();
+	});
+
+	document.querySelectorAll('.col').forEach(col => {
+		col.addEventListener('dragover', (e)=>{
+			if(!dragEl) return;
+			e.preventDefault();
+			col.classList.add('drop');
+			const after = getDragAfterElement(col, e.clientY);
+			if(after == null){
+				col.appendChild(dragEl);
+			} else {
+				col.insertBefore(dragEl, after);
+			}
+		});
+		col.addEventListener('dragleave', ()=> col.classList.remove('drop'));
+		col.addEventListener('drop', ()=> col.classList.remove('drop'));
+	});
+
+	function getDragAfterElement(container, y){
+		const els = [...container.querySelectorAll('.item:not(.dragging)')];
+		return els.reduce((closest, child)=>{
+			const box = child.getBoundingClientRect();
+			const offset = y - box.top - box.height / 2;
+			if(offset < 0 && offset > closest.offset){
+				return { offset, element: child };
+			} else {
+				return closest;
+			}
+		}, { offset: Number.NEGATIVE_INFINITY }).element;
+	}
+
+	// 교통편 재구성: 각 컬럼에서 item 사이사이에 transport 삽입 (transport는 드래그 불가)
+	function rebuildTransports(){
+		document.querySelectorAll('.col').forEach(col => {
+			// 기존 transport 제거
+			col.querySelectorAll('.transport').forEach(t => t.remove());
+			// item들 사이에 transport 삽입
+			const items = [...col.querySelectorAll('.item')];
+			for(let i=0;i<items.length-1;i++){
+				const trans = renderTransport({ mode:'도보', minutes:10 });
+				items[i].after(trans);
+			}
+		});
+	}
+
+		// save a snapshot of the generated plan table to localStorage so
+		// itinerary-output.html can load it even when served via file:// or when
+		// the create page is the only place that generates the DOM.
+		function savePlanSnapshot(){
+			try{
+				const table = document.querySelector('table.plan');
+				if(table){
+					// store the table's outerHTML (includes thead/tbody)
+					localStorage.setItem('itineraryPlanHTML', table.outerHTML);
+				}
+			}catch(e){ console.warn('savePlanSnapshot failed', e); }
+		}
+
+	// 순서 요약(생성 버튼에서 참고)
+	function collectOrderSummary(){
+		const parts = [];
+		document.querySelectorAll('.col').forEach(col => {
+			const date = col.dataset.date;
+			const items = [...col.querySelectorAll('.item')].map(i => i.dataset.category + ':' + i.dataset.name);
+			parts.push(date + ' → ' + (items.join(' -> ') || '(없음)'));
+		});
+		return parts.join('\n');
+	}
+
+
+	// 초기 교통편 구성
+	rebuildTransports();
+
+	// 초기 렌더 완료 시에도 스냅샷 저장하여 출력 페이지에서 바로 불러올 수 있게 함
+	savePlanSnapshot();
+})();
+	</script>
+	<div class="page-next-cta">
+	<a class="btn primary" href="itinerary-output.html">
+		다음
+	</a>
+	</div>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TRAIVEL - 마이페이지</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="script.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="brand"><a href="index.html">TRAIVEL</a></div>
+  <nav class="nav">
+    <a href="flights.html">항공</a>
+    <a href="hotels.html">숙소</a>
+    <a href="attractions.html">관광지</a>
+    <a href="restaurants.html">식당</a>
+    <a href="itinerary-create.html">일정 생성</a>
+    <a href="itinerary-edit.html">일정 편집</a>
+    <a href="itinerary-output.html">일정 출력</a>
+  </nav>
+  <div class="auth">
+    <a class="btn ghost" href="login.html">로그아웃</a>
+  </div>
+</header>
+
+<main class="container mypage-wrap">
+  <!-- 좌측: 프로필 이미지 (텍스트 제거, 클릭 가능) -->
+  <aside class="mypage-left">
+    <button class="profile-avatar btn-plain" id="avatarBtn" aria-label="프로필 이미지 업로드">
+      <img id="avatarImg" alt="프로필 이미지 미리보기" src="" />
+    </button>
+    <input type="file" id="avatarFile" accept="image/*" hidden />
+  </aside>
+
+  <!-- 우측: 닉네임, 자기소개, 정보 패널 -->
+  <section class="mypage-right">
+    <!-- 닉네임: 상단 중앙 정렬 -->
+    <div class="nick-row">
+      <div class="pill pill-lg">닉네임</div>
+    </div>
+
+    <!-- 자기소개: 닉네임 아래, 입력란 + 버튼 -->
+    <div class="intro-row">
+      <div class="pill pill-md">자기소개</div>
+      <textarea class="intro-text" id="introText" rows="3" placeholder="자기소개를 입력하세요."></textarea>
+      <div class="actions">
+        <button class="btn small" id="introSaveBtn" type="button">자기소개 변경</button>
+      </div>
+    </div>
+
+    <!-- 정보 프레임: 프로필/닉네임/자기소개 아래 배치 -->
+    <section class="panel info-panel">
+      <div class="kv-list">
+        <p><strong>ID :</strong> ~</p>
+        <p><strong>닉네임 :</strong> ~</p>
+        <p><strong>PASSWORD :</strong> ~</p>
+        <div class="actions">
+          <button id="btnPwChange" class="btn primary small" type="button">PASSWORD 변경</button>
+        </div>
+        <p><strong>E-mail :</strong> ~</p>
+      </div>
+    </section>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>© 2025 TRAIVEL</span>
+    <a href="mypage.html">마이페이지</a>
+  </div>
+</footer>
+
+<!-- Password 변경 모달 -->
+<div class="modal-backdrop" id="pwModal" aria-hidden="true" aria-label="비밀번호 변경 모달">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3>비밀번호 변경</h3>
+    <div class="form">
+      <div class="row">
+        <label>새 비밀번호
+          <input type="password" id="newPw" placeholder="8~20자" minlength="8" maxlength="20" />
+        </label>
+      </div>
+      <div class="row">
+        <label>비밀번호 확인
+          <input type="password" id="newPw2" placeholder="다시 입력" minlength="8" maxlength="20" />
+        </label>
+      </div>
+      <div class="error-txt" id="pwErr"></div>
+      <div class="actions">
+        <button class="btn ghost" type="button" id="pwCancel">취소</button>
+        <button class="btn primary" type="button" id="pwOk">확인</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 프로필 이미지 클릭/미리보기 (향후 업로드 연동 대비)
+(function(){
+  const btn = document.getElementById('avatarBtn');
+  const file = document.getElementById('avatarFile');
+  const img = document.getElementById('avatarImg');
+  btn.addEventListener('click', ()=> file.click());
+  file.addEventListener('change', ()=>{
+    const f = file.files && file.files[0];
+    if(!f) return;
+    const url = URL.createObjectURL(f);
+    img.src = url;
+  });
+})();
+
+// 자기소개 변경 (mock)
+document.getElementById('introSaveBtn').addEventListener('click', ()=>{
+  const v = document.getElementById('introText').value.trim();
+  if(!v){ alert('자기소개를 입력하세요.'); return; }
+  // TODO: 실제 API 연동
+  alert('자기소개가 저장되었습니다 (mock).');
+});
+
+// PASSWORD 변경 모달
+(function(){
+  const openBtn = document.getElementById('btnPwChange');
+  const modal = document.getElementById('pwModal');
+  const cancel = document.getElementById('pwCancel');
+  const ok = document.getElementById('pwOk');
+  const pw1 = document.getElementById('newPw');
+  const pw2 = document.getElementById('newPw2');
+  const err = document.getElementById('pwErr');
+
+  function open(){ modal.setAttribute('aria-hidden','false'); pw1.focus(); }
+  function close(){ modal.setAttribute('aria-hidden','true'); pw1.value=''; pw2.value=''; err.textContent=''; }
+
+  function validate(){
+    const a = pw1.value.trim();
+    const b = pw2.value.trim();
+    if(a.length < 8 || a.length > 20){ err.textContent='비밀번호는 8~20자여야 합니다.'; return false; }
+    if(a !== b){ err.textContent='비밀번호가 일치하지 않습니다.'; return false; }
+    err.textContent=''; return true;
+  }
+
+  openBtn.addEventListener('click', open);
+  cancel.addEventListener('click', close);
+  modal.addEventListener('click', (e)=>{ if(e.target === modal) close(); });
+  ok.addEventListener('click', ()=>{
+    if(!validate()) return;
+    // TODO: 실제 API 연동 자리
+    alert('비밀번호가 변경되었습니다 (mock).');
+    close();
+  });
+  [pw1,pw2].forEach(i=> i.addEventListener('input', validate));
+  document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && modal.getAttribute('aria-hidden')==='false') close(); });
+})();
+</script>
+</body>
+</html>

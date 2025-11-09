@@ -1,0 +1,994 @@
+:root {
+	--bg: #0b0c10;
+	--card: #111218;
+	--muted: #98a2b3;
+	--text: #e6e7ea;
+	--brand: #6aa9ff;
+	--brand-strong: #3e86ff;
+	--border: #23242d;
+	--accent: #1b1d29;
+}
+* {
+	box-sizing: border-box
+}
+html,body {
+	margin: 0;
+	padding: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: system-ui,Segoe UI,Roboto,Noto Sans,Apple SD Gothic Neo,sans-serif
+}
+a {
+	color: inherit;
+	text-decoration: none
+}
+.container {
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 24px
+}
+.site-header {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 20px;
+	border-bottom: 1px solid var(--border);
+	background: rgba(11,12,16,.8);
+	backdrop-filter: blur(6px)
+}
+.brand a {
+	font-weight: 800;
+	letter-spacing: 1px;
+	color: var(--brand)
+}
+.nav a {
+	margin: 0 8px;
+	padding: 8px 10px;
+	border-radius: 10px
+}
+.nav a:hover {
+	background: var(--accent)
+}
+.auth .btn {
+	margin-left: 8px
+}
+.site-footer {
+	border-top: 1px solid var(--border);
+	margin-top: 40px
+}
+.footer-inner {
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 20px;
+	display: flex;
+	gap: 20px;
+	align-items: center;
+	justify-content: space-between;
+	color: var(--muted)
+}
+.h1 {
+	font-size: 28px;
+	margin: 10px 0 18px
+}
+.h2 {
+	font-size: 22px;
+	margin: 8px 0 12px
+}
+.muted {
+	color: var(--muted)
+}
+.btn {
+	padding: 8px 12px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: var(--accent);
+	color: #fff;
+	cursor: pointer
+}
+.btn:hover {
+	filter: brightness(1.05)
+}
+.btn.ghost {
+	background: transparent;
+	color: var(--text)
+}
+.btn.primary {
+	background: var(--brand);
+	border-color: var(--brand)
+}
+.btn.primary:hover {
+	background: var(--brand-strong)
+}
+.section {
+	padding: 10px 0
+}
+.search-grid {
+	display: grid;
+	grid-template-columns: repeat(3,minmax(0,1fr));
+	gap: 14px;
+	background: var(--card);
+	padding: 16px;
+	border: 1px solid var(--border);
+	border-radius: 14px
+}
+.search-grid .actions {
+	grid-column: 1/-1;
+	text-align: right
+}
+.trip-options {
+	border: 1px dashed var(--border);
+	border-radius: 10px;
+	padding: 10px
+}
+.trip-options legend {
+	color: var(--muted)
+}
+.form-vertical {
+	display: grid;
+	gap: 12px
+}
+.form-vertical input, .search-grid input, textarea, select {
+	width: 100%;
+	padding: 10px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: #0e1016;
+	color: var(--text)
+}
+label {
+	display: grid;
+	gap: 8px;
+	font-size: 14px
+}
+/* === Datepicker (custom calendar) === */
+.datepicker {
+	position: absolute;
+	z-index: 20;
+	width: 320px;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	padding: 10px;
+	box-shadow: 0 10px 30px rgba(0,0,0,.35);
+	display: none;
+}
+.datepicker[aria-hidden="false"] {
+	display: block;
+}
+.dp-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px
+}
+.dp-header .month {
+	font-weight: 600
+}
+.dp-grid {
+	display: grid;
+	grid-template-columns: repeat(7,1fr);
+	gap: 6px
+}
+.dp-grid .dow {
+	color: var(--muted);
+	font-size: 12px;
+	text-align: center
+}
+.dp-day {
+	text-align: center;
+	padding: 8px 0;
+	border-radius: 10px;
+	cursor: pointer;
+	border: 1px solid transparent;
+}
+.dp-day.out {
+	color: var(--muted)
+}
+.dp-day:hover {
+	background: var(--accent)
+}
+.dp-day.sel {
+	background: var(--brand);
+	color: #fff
+}
+.dp-day.range {
+	background: rgba(106,169,255,.18);
+	border-color: rgba(106,169,255,.35)
+}
+.date-input {
+	cursor: pointer;
+	background: #0e1016
+}
+/* === Combobox (airport searchable dropdown) === */
+.combo {
+	position: relative
+}
+.combo-input {
+	padding-right: 34px
+}
+.combo-list {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(100% + 6px);
+	max-height: 260px;
+	overflow: auto;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	display: none;
+	z-index: 30;
+	box-shadow: 0 10px 30px rgba(0,0,0,.35)
+}
+.combo-list[aria-hidden="false"] {
+	display: block
+}
+.combo-item {
+	padding: 10px 12px;
+	cursor: pointer;
+	border-bottom: 1px solid rgba(255,255,255,.04)
+}
+.combo-item:last-child {
+	border-bottom: none
+}
+.combo-item:hover,.combo-item[aria-selected="true"] {
+	background: var(--accent)
+}
+.combo-code {
+	font-weight: 700;
+	margin-right: 8px
+}
+.combo-meta {
+	color: var(--muted);
+	font-size: 12px;
+	margin-left: 6px
+}
+/* === Table-head unification (2025-11-05 20: 16:10) === */
+:root {
+	--table-max: 1100px;
+	/* match or exceed .table-card widths */
+	--table-gap: 12px;
+	--control-pad-v: 8px;
+	--control-pad-h: 10px;
+}
+.table-head {
+	max-width: var(--table-max);
+	margin: 0 auto;
+	padding: 0 12px;
+	display: grid;
+	gap: var(--table-gap);
+}
+/* Default layout: toolbar on first row, additional control rows stack beneath */
+.table-head > .toolbar-grid {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	/* search + button/select */
+	gap: var(--table-gap);
+	align-items: center;
+}
+.table-head > .filters-sort {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--table-gap);
+	align-items: center;
+	justify-content: space-between;
+}
+.table-head input[type="search"],
+.table-head input[type="text"],
+.table-head select {
+	width: 100%;
+	min-width: 0;
+	padding: var(--control-pad-v) var(--control-pad-h);
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: #0e1016;
+	color: var(--text);
+}
+.table-head .btn {
+	padding: var(--control-pad-v) 14px;
+	border-radius: 10px;
+}
+/* Common left/middle/right zones if present */
+.table-head .filters-left,
+.table-head .filters-middle,
+.table-head .filters-right {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+/* Page-specific refinements to better fit table widths already in use */
+.attractions-page .table-head,
+.restaurants-page .table-head,
+.flights-page .table-head,
+.hotels-page .table-head {
+	max-width: var(--table-max);
+}
+/* Keep everything responsive */
+@media (max-width: 900px) {
+	.table-head {
+		padding: 0 8px;
+	}
+	.table-head > .toolbar-grid {
+		grid-template-columns: 1fr;
+		/* stack controls on mobile */
+	}
+	.table-head > .filters-sort {
+		gap: 8px;
+		justify-content: flex-start;
+	}
+
+}
+/* === Restaurants spacing tweak (2025-11-05 20: 30:54) === */
+/* Bring the checkbox group closer to the filter control */
+.restaurants-page .filters-sort {
+	gap: 8px !important;
+	/* was 12px */
+}
+.restaurants-page .filters-left {
+	gap: 6px !important;
+}
+.restaurants-page .filters-middle {
+	margin-left: 6px !important;
+	/* nudge closer to filter */
+	gap: 6px !important;
+}
+.restaurants-page .filters-middle label {
+	margin: 0 !important;
+	line-height: 1 !important;
+	align-items: center !important;
+	display: inline-flex !important;
+}
+.restaurants-page .filters-middle input[type="checkbox"] {
+	margin: 0 4px 0 0 !important;
+	width: auto !important;
+	height: auto !important;
+}
+/* === Restaurants filter+checkbox proximity fix (2025-11-05 20: 33:12) === */
+.restaurants-page .table-head > .filters-sort {
+	justify-content: flex-start !important;
+	/* no space-between */
+	gap: 6px !important;
+	/* tight gap between groups */
+}
+/* Keep filter button and checkbox group snug */
+.restaurants-page .filters-left,
+.restaurants-page .filters-middle {
+	display: inline-flex !important;
+	gap: 6px !important;
+	margin: 0 !important;
+	align-items: center !important;
+}
+/* Push sort to the far right while leaving left/middle stuck together */
+.restaurants-page .filters-right {
+	margin-left: auto !important;
+	display: inline-flex !important;
+	align-items: center !important;
+}
+/* Make sure labels don't introduce extra spacing */
+.restaurants-page .filters-middle label {
+	margin: 0 !important;
+	padding: 0 !important;
+	line-height: 1.1 !important;
+	display: inline-flex !important;
+	align-items: center !important;
+}
+/* Scoped layout tweaks for MyPage only (styles.css는 변경 없음) */
+.btn-plain {
+	background: transparent;
+	border: none;
+	padding: 0;
+	margin: 0;
+	cursor: pointer
+}
+.mypage-wrap {
+	display: grid;
+	grid-template-columns: 240px 1fr;
+	gap: 16px
+}
+.profile-avatar {
+	width: 160px;
+	height: 160px;
+	border-radius: 50%;
+	background: var(--card);
+	border: 1px solid var(--border);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	margin-top: 12px
+}
+.profile-avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block
+}
+.nick-row {
+	display: flex;
+	justify-content: center;
+	margin: 10px 0
+}
+.intro-row {
+	display: grid;
+	gap: 10px;
+	max-width: 640px
+}
+.intro-text {
+	width: 100%;
+	padding: 10px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: #0e1016;
+	color: var(--text)
+}
+.info-panel {
+	margin-top: 14px
+}
+/* Modal (same as before) */
+.modal-backdrop {
+	position: fixed;
+	inset: 0;
+	background: rgba(0,0,0,.55);
+	display: none;
+	align-items: center;
+	justify-content: center;
+	z-index: 50
+}
+.modal-backdrop[aria-hidden="false"] {
+	display: flex
+}
+.modal {
+	background: #121826;
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	max-width: 420px;
+	width: 92%;
+	padding: 16px
+}
+.modal h3 {
+	margin: 0 0 10px 0
+}
+.modal .form {
+	display: grid;
+	gap: 10px
+}
+.modal .row {
+	display: grid;
+	gap: 8px;
+	margin: 8px 0
+}
+.modal .actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 8px
+}
+.error-txt {
+	color: #ff6b6b;
+	font-size: 12px;
+	min-height: 1.1em
+}
+/* Page-scoped layout only (global styles.css는 유지) */
+.hero {
+	max-width: 960px;
+	margin: 48px auto;
+	padding: 16px
+}
+.search-card {
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	padding: 16px
+}
+.row {
+	display: grid;
+	gap: 12px;
+	margin-bottom: 12px
+}
+.row.top {
+	/* Allow the pax column to shrink on narrow containers while keeping a reasonable max */
+	grid-template-columns: 1fr 1fr minmax(120px, 160px);
+}
+/* 출발공항, 도착공항, 인원수 */
+.row.bottom {
+	grid-template-columns: 1fr 1fr
+}
+/* 출발일자, 복귀일자 */
+.field {
+	display: grid;
+	gap: 6px
+}
+.field label {
+	font-size: 14px;
+	color: var(--muted)
+}
+.field input, .field select {
+	width: 100%; /* ensure inputs fill their grid cell to avoid overflow */
+	padding: 10px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: #0e1016;
+	color: var(--text);
+}
+.actions {
+	display: flex;
+	gap: 8px
+}
+/* Flights page scoped overrides */
+main.container.flights-wrap {
+	max-width: none;
+	padding-left: 0;
+	padding-right: 24px
+}
+.flights-wrap {
+	display: grid;
+	grid-template-columns: 220px 1fr;
+	gap: 16px;
+	min-height: calc(100vh - 120px)
+}
+.side-nav {
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 0 16px 16px 0;
+	padding: 12px;
+	position: sticky;
+	top: 72px;
+	height: fit-content
+}
+.side-nav .brand {
+	font-weight: 800;
+	letter-spacing: 1px;
+	color: var(--brand);
+	padding: 6px 8px
+}
+.side-nav a {
+	display: block;
+	padding: 10px;
+	border-radius: 10px;
+	color: var(--text)
+}
+.side-nav a:hover {
+	background: var(--accent)
+}
+.toolbar-grid {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 12px;
+	align-items: center;
+	margin-bottom: 12px
+}
+.toolbar-grid input[type="search"] {
+	width: 100%
+}
+.list-center {
+	display: flex;
+	justify-content: center
+}
+.table-card {
+	width: 100%;
+	max-width: 1100px;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	padding: 12px
+}
+
+/* Detail panel shown to the right of flights table */
+.detail-card {
+	width: 320px;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	padding: 12px;
+	margin-left: 12px;
+	align-self: start;
+}
+.detail-card .empty {
+	color: var(--muted);
+	font-size: 14px;
+	min-height: 56px;
+}
+.detail-card .info p {
+	margin: 8px 0;
+}
+.detail-card .info .price {
+	color: var(--brand);
+}
+.flights tr.selected {
+	background: rgba(62,134,255,0.08);
+}
+
+@media (max-width: 900px) {
+	/* stack table and detail panel on mobile */
+	.list-center {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.detail-card {
+		width: 100%;
+		margin-left: 0;
+		margin-top: 12px;
+	}
+}
+table.flights {
+	width: 100%;
+	border-collapse: collapse
+}
+table.flights th, table.flights td {
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left
+}
+table.flights th {
+	font-weight: 600
+}
+.next-fab {
+	position: fixed;
+	right: 24px;
+	bottom: 24px;
+	z-index: 40
+}
+/* Hotels page scoped overrides (styles.css는 그대로) */
+main.container.hotels-wrap {
+	max-width: none;
+	padding-left: 0;
+	padding-right: 24px
+}
+.hotels-wrap {
+	display: grid;
+	grid-template-columns: 220px 1fr;
+	gap: 16px;
+	min-height: calc(100vh - 120px)
+}
+table.hotels {
+	width: 100%;
+	border-collapse: collapse
+}
+table.hotels th, table.hotels td {
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left;
+	white-space: nowrap
+}
+table.hotels th {
+	font-weight: 600
+}
+main.container.page-wrap {
+	max-width: none;
+	padding-left: 0;
+	padding-right: 24px
+}
+.page-wrap {
+	display: grid;
+	grid-template-columns: 220px 1fr;
+	gap: 16px;
+	min-height: calc(100vh - 120px)
+}
+table.activity {
+	width: 100%;
+	border-collapse: collapse
+}
+table.activity th, table.activity td {
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left
+}
+table.activity th {
+	font-weight: 600
+}
+.time-input {
+	display: flex;
+	gap: 6px;
+	align-items: center
+}
+.time-input input[type="number"] {
+	width: 70px;
+	padding: 8px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: #0e1016;
+	color: var(--text)
+}
+.stepper {
+	display: flex;
+	flex-direction: column;
+	gap: 2px
+}
+.stepper button {
+	border: 1px solid var(--border);
+	background: var(--accent);
+	padding: 2px 6px;
+	border-radius: 6px;
+	line-height: 1
+}
+.hint {
+	color: var(--muted);
+	margin-bottom: 8px
+}
+/* Page-scoped layout (styles.css는 변경 없음) */
+main.container.page-wrap {
+	max-width: none;
+	padding-left: 0;
+	padding-right: 24px
+}
+.filters-sort {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	margin: 8px 0 12px 0;
+	gap: 12px
+}
+.filters-left {
+	justify-self: start
+}
+.filters-right {
+	justify-self: end
+}
+.filter-pop {
+	position: relative;
+	display: inline-block
+}
+.filter-panel {
+	position: absolute;
+	left: 0;
+	top: calc(100% + 8px);
+	z-index: 30;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	padding: 12px;
+	min-width: 260px;
+	display: none;
+	box-shadow: 0 10px 30px rgba(0,0,0,.35);
+}
+.filter-pop[aria-expanded="true"] .filter-panel {
+	display: block
+}
+.filter-field {
+	display: grid;
+	gap: 6px;
+	margin-bottom: 10px
+}
+.filter-actions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end
+}
+table.attractions {
+	width: 100%;
+	border-collapse: collapse
+}
+table.attractions th, table.attractions td {
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left
+}
+table.attractions th {
+	font-weight: 600
+}
+.img-ph {
+	width: 64px;
+	height: 48px;
+	border-radius: 8px;
+	background: var(--accent);
+	display: inline-block;
+	margin-right: 8px;
+	vertical-align: middle
+}
+/* Page-scoped layout */
+main.container.page-wrap {
+	max-width: none;
+	padding-left: 0;
+	padding-right: 24px
+}
+.filters-middle {
+	justify-self: left;
+	display: flex;
+	gap: 6px;
+	align-items: left
+}
+table.restaurants {
+	width: 100%;
+	border-collapse: collapse
+}
+table.restaurants th, table.restaurants td {
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left
+}
+table.restaurants th {
+	font-weight: 600
+}
+.page-next-cta {
+	position: fixed;
+	right: 24px;
+	bottom: 24px;
+	z-index: 9999
+}
+.header-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 12px
+}
+.create-actions {
+	display: flex;
+	gap: 8px
+}
+.btn.create {
+	padding: 8px 14px;
+	border-radius: 10px
+}
+table.plan {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed
+}
+table.plan th, table.plan td {
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left;
+	vertical-align: top
+}
+table.plan th {
+	text-align: center;
+	font-weight: 700
+}
+.col {
+	min-height: 160px;
+	border: 1px dashed transparent;
+	border-radius: 12px;
+	padding: 6px
+}
+.col.drop {
+	border-color: var(--accent)
+}
+.item {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-bottom: 8px;
+	background: #0e1016;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	padding: 8px
+}
+.item:active {
+	cursor: grabbing
+}
+.thumb {
+	width: 48px;
+	height: 36px;
+	border-radius: 8px;
+	background: var(--accent);
+	flex: 0 0 48px
+}
+.meta {
+	display: grid;
+	gap: 2px
+}
+.cat {
+	font-size: 12px;
+	opacity: .8
+}
+.name {
+	font-weight: 600
+}
+.time {
+	font-size: 12px;
+	opacity: .9
+}
+.transport {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin: 6px 0 10px 54px;
+	font-size: 12px;
+	opacity: .8;
+	color: var(--muted)
+}
+.transport .badge {
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	padding: 2px 8px;
+	opacity: .9
+}
+.transport .sep {
+	flex: 1 1 0;
+	height: 1px;
+	background: var(--border)
+}
+/* Modal */
+.modal-backdrop {
+	position: fixed;
+	inset: 0;
+	background: rgba(0,0,0,.5);
+	display: none;
+	align-items: center;
+	justify-content: center;
+	z-index: 100
+}
+.modal input {
+	padding: 10px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: #0e1016;
+	color: var(--text)
+}
+@media (max-width: 900px) {
+	.search-grid {
+		grid-template-columns: 1fr
+	}
+	.nav {
+		display: none
+	}
+	.mypage-wrap {
+		grid-template-columns: 1fr
+	}
+	.intro-row {
+		max-width: unset
+	}
+	main.container.flights-wrap {
+		padding-right: 12px
+	}
+	.flights-wrap {
+		grid-template-columns: 1fr
+	}
+	.side-nav {
+		position: static;
+		border-radius: 16px
+	}
+	.toolbar-grid {
+		grid-template-columns: 1fr
+	}
+	main.container.hotels-wrap {
+		padding-right: 12px
+	}
+	.hotels-wrap {
+		grid-template-columns: 1fr
+	}
+	table.hotels th, table.hotels td {
+		white-space: normal
+	}
+	main.container.page-wrap {
+		padding-right: 12px
+	}
+	.page-wrap {
+		grid-template-columns: 1fr
+	}
+	.filters-sort {
+		grid-template-columns: 1fr;
+		gap: 8px
+	}
+	.filters-right {
+		justify-self: start
+	}
+	.filters-right,.filters-middle {
+		justify-self: start
+	}
+	.item {
+		display: block
+	}
+	.thumb {
+		width: 100%;
+		height: 120px
+	}
+	.transport {
+		margin-left: 0
+	}
+
+}
+@media (max-width: 720px) {
+	.row.top {
+		grid-template-columns: 1fr
+	}
+	/* 모바일: 세로 배치 */
+	.row.bottom {
+		grid-template-columns: 1fr
+	}
+
+}

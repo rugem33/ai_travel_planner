@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="utf-8"/>
+	<meta content="width=device-width, initial-scale=1" name="viewport"/>
+	<title>
+	TRAIVEL - 식당
+	</title>
+	<link href="styles.css" rel="stylesheet"/>
+	<script defer="" src="script.js">
+	</script>
+</head>
+<body class="restaurants-page">
+	<header class="site-header">
+	<div class="brand">
+		<a href="index.html">
+		TRAIVEL
+		</a>
+	</div>
+	<nav class="nav" style="display:none">
+	</nav>
+	<div class="auth">
+		<a class="btn ghost" href="login.html">
+		로그인
+		</a>
+		<a class="btn primary" href="signup.html">
+		회원가입
+		</a>
+	</div>
+	</header>
+	<main class="container page-wrap">
+	<aside class="side-nav">
+		<div class="brand">
+		TRAIVEL
+		</div>
+		<a href="flights.html">
+		항공
+		</a>
+		<a href="hotels.html">
+		숙소
+		</a>
+		<a href="activity-time.html">
+		활동시간 설정
+		</a>
+		<a href="attractions.html">
+		관광지
+		</a>
+		<a aria-current="page" href="restaurants.html">
+		식당
+		</a>
+		<a href="itinerary-create.html">
+		일정 생성 및 편집
+		</a>
+		<a href="itinerary-output.html">
+		일정 출력
+		</a>
+	</aside>
+	<section>
+		<h1 class="h1">
+		식당
+		</h1>
+		<!-- 상단: 검색 -->
+		<!-- 검색 아래: 좌측 하단 필터 / 가운데 체크박스 / 우측 하단 정렬 -->
+		<!-- 목록: 중앙 테이블 -->
+		<div class="table-head">
+		<form class="toolbar-grid" onsubmit="return false;" role="search">
+			<input id="q" placeholder="식당명, 지역, 키워드 검색" type="search"/>
+			<button class="btn" id="btnSearch" type="button">
+			검색
+			</button>
+		</form>
+		<div class="filters-sort">
+			<div class="filters-left">
+			<div aria-expanded="false" class="filter-pop" id="filterPop">
+				<button class="btn" id="btnFilter" type="button">
+				필터
+				</button>
+				<div aria-label="필터" class="filter-panel" role="dialog">
+				<div class="filter-field">
+					<label for="fCategory">
+					카테고리
+					</label>
+					<select id="fCategory">
+					<option value="">
+						전체
+					</option>
+					<option value="일식">
+						일식
+					</option>
+					<option value="한식">
+						한식
+					</option>
+					<option value="중식">
+						중식
+					</option>
+					<option value="양식">
+						양식
+					</option>
+					<option value="카페">
+						카페
+					</option>
+					</select>
+				</div>
+				<div class="filter-actions">
+					<button class="btn ghost" id="fReset" type="button">
+					초기화
+					</button>
+					<button class="btn primary" id="fApply" type="button">
+					적용
+					</button>
+				</div>
+				</div>
+			</div>
+			</div>
+			<div class="filters-middle">
+			<label>
+				<input id="cSmoking" type="checkbox"/>
+				흡연 가능
+			</label>
+			<label>
+				<input id="cLate" type="checkbox"/>
+				심야영업
+			</label>
+			</div>
+			<div class="filters-right">
+			<label>
+				정렬
+				<select id="sort">
+				<option value="ratingDesc">
+					평점 높은순
+				</option>
+				<option value="nameAsc">
+					이름(가나다)
+				</option>
+				<option value="areaAsc">
+					지역(가나다)
+				</option>
+				</select>
+			</label>
+			</div>
+		</div>
+		</div>
+		<div class="list-center">
+		<div class="table-card">
+			<table aria-label="식당 목록" class="restaurants">
+			<thead>
+				<tr>
+				<th style="width:40%">
+					식당
+				</th>
+				<th style="width:20%">
+					지역
+				</th>
+				<th style="width:20%">
+					카테고리
+				</th>
+				<th style="width:20%; text-align:right">
+					평점
+				</th>
+				<th>
+				</th>
+				</tr>
+			</thead>
+			<tbody id="restRows">
+				<!-- 예시 데이터 (필터/정렬/체크박스 동작 확인용) -->
+				<tr data-area="도심" data-category="일식" data-late="yes" data-name="스시 하나" data-rating="4.7" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					스시 하나
+				</td>
+				<td>
+					도심
+				</td>
+				<td>
+					일식
+				</td>
+				<td style="text-align:right">
+					★ 4.7
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="교외" data-category="한식" data-late="no" data-name="제주 고기국수" data-rating="4.4" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					제주 고기국수
+				</td>
+				<td>
+					교외
+				</td>
+				<td>
+					한식
+				</td>
+				<td style="text-align:right">
+					★ 4.4
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="강변" data-category="중식" data-late="yes" data-name="스파이시 차이나" data-rating="4.6" data-smoking="yes">
+				<td>
+					<span class="img-ph">
+					</span>
+					스파이시 차이나
+				</td>
+				<td>
+					강변
+				</td>
+				<td>
+					중식
+				</td>
+				<td style="text-align:right">
+					★ 4.6
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="해변" data-category="양식" data-late="no" data-name="리버사이드 브런치" data-rating="4.3" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					리버사이드 브런치
+				</td>
+				<td>
+					해변
+				</td>
+				<td>
+					양식
+				</td>
+				<td style="text-align:right">
+					★ 4.3
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+				<tr data-area="도심" data-category="카페" data-late="yes" data-name="카페 미도리" data-rating="4.2" data-smoking="no">
+				<td>
+					<span class="img-ph">
+					</span>
+					카페 미도리
+				</td>
+				<td>
+					도심
+				</td>
+				<td>
+					카페
+				</td>
+				<td style="text-align:right">
+					★ 4.2
+				</td>
+				<td>
+					<button class="btn primary">
+					선택
+					</button>
+				</td>
+				</tr>
+			</tbody>
+			</table>
+		</div>
+
+		<!-- 우측: 선택한 식당 정보 패널 -->
+		<aside class="detail-card" id="restDetail" aria-hidden="true">
+			<div class="detail-inner">
+				<h2 class="h2">선택한 식당</h2>
+				<div class="empty">아직 식당을 선택하지 않았습니다.</div>
+				<div class="info" style="display:none">
+					<p><strong class="name"></strong> <span class="muted cat"></span></p>
+					<p class="area muted"></p>
+					<p>평점: <span class="rating"></span></p>
+					<div class="actions">
+						<button class="btn primary" id="confirmRest">이 식당 선택</button>
+						<button class="btn" id="clearRest">지우기</button>
+					</div>
+				</div>
+			</div>
+		</aside>
+		</div>
+		<p class="hint" style="margin-top:10px;color:var(--muted)">
+		※ 추후 구글 맵 API 연동으로 이미지/목록을 불러오도록 변경 예정
+		</p>
+	</section>
+	</main>
+	<footer class="site-footer">
+	<div class="footer-inner">
+		<span>
+		© 2025 TRAIVEL
+		</span>
+	</div>
+	</footer>
+	<script>
+	(function(){
+	const q = document.getElementById('q');
+	const btnSearch = document.getElementById('btnSearch');
+	const sortSel = document.getElementById('sort');
+	const tbody = document.getElementById('restRows');
+
+	const pop = document.getElementById('filterPop');
+	const btnFilter = document.getElementById('btnFilter');
+	const fCategory = document.getElementById('fCategory');
+	const fApply = document.getElementById('fApply');
+	const fReset = document.getElementById('fReset');
+
+	const cSmoking = document.getElementById('cSmoking');
+	const cLate = document.getElementById('cLate');
+
+	function getRows(){ return Array.from(tbody.querySelectorAll('tr')); }
+	function render(rows){ tbody.innerHTML = ''; rows.forEach(r=>tbody.appendChild(r)); }
+
+	function apply(){
+		const kw = (q.value||'').trim().toLowerCase();
+		let rows = getRows();
+
+		// filter: category + checkboxes
+		rows = rows.filter(r => {
+			let ok = true;
+			if(fCategory.value && r.dataset.category !== fCategory.value) ok = false;
+			if(cSmoking.checked && r.dataset.smoking !== 'yes') ok = false;
+			if(cLate.checked && r.dataset.late !== 'yes') ok = false;
+			if(kw){
+				const s = (r.dataset.name + ' ' + r.dataset.area + ' ' + r.dataset.category).toLowerCase();
+				if(!s.includes(kw)) ok = false;
+			}
+			return ok;
+		});
+
+		// sort
+		const mode = sortSel.value;
+		rows.sort((a,b)=>{
+			if(mode === 'ratingDesc'){
+				return Number(b.dataset.rating) - Number(a.dataset.rating);
+			}else if(mode === 'nameAsc'){
+				return a.dataset.name.localeCompare(b.dataset.name, 'ko');
+			}else if(mode === 'areaAsc'){
+				return a.dataset.area.localeCompare(b.dataset.area, 'ko');
+			}
+			return 0;
+		});
+
+		render(rows);
+	}
+
+	// events
+	btnSearch.addEventListener('click', apply);
+	sortSel.addEventListener('change', apply);
+	q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
+
+	// filter popover
+	btnFilter.addEventListener('click', ()=>{
+		pop.setAttribute('aria-expanded', pop.getAttribute('aria-expanded')==='true' ? 'false' : 'true');
+	});
+	fApply.addEventListener('click', ()=>{ pop.setAttribute('aria-expanded','false'); apply(); });
+	fReset.addEventListener('click', ()=>{
+		fCategory.value = '';
+		apply();
+	});
+	document.addEventListener('click', (e)=>{
+		if(!pop.contains(e.target) && pop.getAttribute('aria-expanded')==='true'){
+			pop.setAttribute('aria-expanded','false');
+		}
+	});
+
+	// init
+	apply();
+})();
+
+// selection/detail panel for restaurants
+(function(){
+	const tbody = document.getElementById('restRows');
+	const detail = document.getElementById('restDetail');
+	if(!tbody || !detail) return;
+	const empty = detail.querySelector('.empty');
+	const info = detail.querySelector('.info');
+	const fields = {
+		name: detail.querySelector('.name'),
+		cat: detail.querySelector('.cat'),
+		area: detail.querySelector('.area'),
+		rating: detail.querySelector('.rating')
+	};
+
+	function attach(){
+		tbody.querySelectorAll('button.btn.primary').forEach(btn=>{
+			btn.classList.add('select-rest');
+			btn.removeEventListener('click', onClick);
+			btn.addEventListener('click', onClick);
+		});
+	}
+	function onClick(e){
+		const tr = e.currentTarget.closest('tr');
+		if(!tr) return;
+		tbody.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));
+		tr.classList.add('selected');
+		fields.name.textContent = tr.dataset.name || tr.cells[0].textContent;
+		fields.cat.textContent = tr.dataset.category || '';
+		fields.area.textContent = tr.dataset.area || '';
+		fields.rating.textContent = tr.dataset.rating || '';
+		empty.style.display = 'none'; info.style.display = '';
+		detail.setAttribute('aria-hidden','false');
+		try{ localStorage.setItem('selectedRestaurant', JSON.stringify({name: tr.dataset.name})); }catch(_){ }
+	}
+
+	document.getElementById('confirmRest').addEventListener('click', ()=>{
+		alert('프론트엔드 시연: 선택된 식당이 저장되었습니다.');
+	});
+	document.getElementById('clearRest').addEventListener('click', ()=>{
+		tbody.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));
+		empty.style.display = ''; info.style.display = 'none'; detail.setAttribute('aria-hidden','true');
+		try{ localStorage.removeItem('selectedRestaurant'); }catch(_){ }
+	});
+
+	attach();
+	try{ const sel = JSON.parse(localStorage.getItem('selectedRestaurant')); if(sel && sel.name){ const r = Array.from(tbody.querySelectorAll('tr')).find(x=>x.dataset.name===sel.name); if(r) r.querySelector('button.btn.primary').click(); } }catch(_){ }
+})();
+	</script>
+	<div class="page-next-cta">
+	<a class="btn primary" href="itinerary-create.html">
+		다음
+	</a>
+	</div>
+</body>
+</html>
