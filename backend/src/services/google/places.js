@@ -15,3 +15,17 @@ export async function fetchAttractions ({ location, radius, keyword }) {
 
   return response.data
 }
+
+export async function fetchRestaurants ({ location, radius, keyword }) {
+  const response = await axios.get(GOOGLE_PLACES_URL, {
+    params: {
+      key: process.env.GOOGLE_MAPS_API_KEY,
+      location,
+      radius,
+      keyword,
+      type: 'restaurant'
+    }
+  })
+
+  return response.data
+}

@@ -9,7 +9,7 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 - **Flight search:** Amadeus Travel API
 - **Hotel search:** Amadeus Hotels API
 - **Attractions:** Google Maps Places API
-- **Restaurants:** Tabelog API (planned integration)
+- **Restaurants:** Google Maps Places API
 - **Itinerary generation:** OpenAI API
 - **Secrets management:** Environment variables via `.env`
 
@@ -41,8 +41,6 @@ web_tp/
 │       │   │   └── places.js
 │       │   ├── openai/
 │       │   │   └── itinerary.js
-│       │   └── tabelog/
-│       │       └── restaurants.js
 │       └── utils/
 │           ├── postgres.js
 │           └── redis.js
@@ -86,7 +84,7 @@ web_tp/
    | `/api/travel/flights` | GET | Search flights via Amadeus |
    | `/api/travel/hotels` | GET | Search hotels via Amadeus |
    | `/api/travel/attractions` | GET | Query nearby attractions via Google Places |
-   | `/api/travel/restaurants` | GET | (Planned) Tabelog restaurant search |
+   | `/api/travel/restaurants` | GET | Query nearby restaurants via Google Places |
    | `/api/travel/itinerary` | POST | Generate an itinerary using OpenAI |
 
 5. **Additional Tasks**
@@ -154,6 +152,6 @@ docker compose logs -f backend
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
-- Tabelog integration is scaffolded and requires API key provisioning.
+- Google Places integration powers both attractions and restaurant searches.
 - Redis is used both for caching Amadeus tokens and can be extended for other caching needs.
 - All secrets must be stored in environment variables and **never committed to source control**.

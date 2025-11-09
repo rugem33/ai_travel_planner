@@ -1,6 +1,5 @@
 import { fetchFlights, fetchHotels } from '../services/amadeus/index.js'
-import { fetchAttractions } from '../services/google/places.js'
-import { fetchRestaurants } from '../services/tabelog/restaurants.js'
+import { fetchAttractions, fetchRestaurants } from '../services/google/places.js'
 import { buildItinerary } from '../services/openai/itinerary.js'
 
 export async function getFlights (req, res, next) {
@@ -35,8 +34,8 @@ export async function getAttractions (req, res, next) {
 
 export async function getRestaurants (req, res, next) {
   try {
-    const { areaCode, keyword } = req.query
-    const restaurants = await fetchRestaurants({ areaCode, keyword })
+    const { location, radius = 5000, keyword } = req.query
+    const restaurants = await fetchRestaurants({ location, radius, keyword })
     res.json({ data: restaurants })
   } catch (error) {
     next(error)
