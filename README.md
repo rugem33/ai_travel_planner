@@ -43,7 +43,6 @@ web_tp/
 │       │   │   └── places.js
 │       │   ├── openai/
 │       │   │   └── itinerary.js
-│       │   └── restaurants/ (planned Google Places service layer)
 │       └── utils/
 │           ├── postgres.js
 │           └── redis.js
@@ -88,7 +87,7 @@ web_tp/
    | `/api/travel/flights` | GET | Search flights via Amadeus |
    | `/api/travel/hotels` | GET | Search hotels via Amadeus |
    | `/api/travel/attractions` | GET | Query nearby attractions via Google Places |
-   | `/api/travel/restaurants` | GET | Query restaurants via Google Places using query params `location`, `radius`, and optional `keyword` |
+   | `/api/travel/restaurants` | GET | Query nearby restaurants via Google Places |
    | `/api/travel/itinerary` | POST | Generate an itinerary using OpenAI |
 
 5. **Additional Tasks**
@@ -156,6 +155,6 @@ docker compose logs -f backend
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
-- Restaurant discovery is powered by the Google Maps Places API; ensure `GOOGLE_MAPS_API_KEY` is configured before calling the endpoint.
+- Google Places integration powers both attractions and restaurant searches.
 - Redis is used both for caching Amadeus tokens and can be extended for other caching needs.
 - All secrets must be stored in environment variables and **never committed to source control**.
