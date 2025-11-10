@@ -50,6 +50,11 @@ web_tp/
     └── ... (existing static assets)
 ```
 
+
+## Windows line endings
+
+Windows users who previously cloned this repository should re-clone or run `git reset --hard` after pulling these changes so that shell scripts pick up the enforced LF line endings from `.gitattributes`.
+
 ## Getting Started
 
 1. **Environment variables**
