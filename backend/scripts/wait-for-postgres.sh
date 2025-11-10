@@ -1,4 +1,5 @@
 #!/bin/sh
+# Wait for Postgres to become available
 set -e
 
 HOST="${POSTGRES_HOST:-localhost}"
