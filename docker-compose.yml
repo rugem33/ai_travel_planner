@@ -5,19 +5,21 @@ services:
     build:
       context: ./backend
     environment:
-    # When the backend runs inside Docker, use the postgres service hostname
+      # When the backend runs inside Docker, use the postgres service hostname
       POSTGRES_HOST: postgres
     env_file:
       - ./backend/.env.development
     ports:
       - "4000:4000"
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - ./backend:/usr/src/app
       - /usr/src/app/node_modules
-    command: npm run dev
+    command: ["sh", "-c", "./scripts/wait-for-postgres.sh && npm run dev"]
     restart: unless-stopped
 
   postgres:
@@ -26,6 +28,12 @@ services:
       POSTGRES_USER: travel_user
       POSTGRES_PASSWORD: changeme
       POSTGRES_DB: travel_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\""]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     ports:
       - "5433:5432"
     volumes:
