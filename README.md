@@ -66,7 +66,7 @@ web_tp/
 
    Services included:
 
-   - `backend`: Node.js Express API with hot reload (`npm run dev`).
+   - `backend`: Node.js Express API with hot reload (`npm run dev`). The container now waits for PostgreSQL to report as ready via `backend/scripts/wait-for-postgres.sh` before starting the dev server (tune with `POSTGRES_WAIT_TIMEOUT` / `POSTGRES_WAIT_INTERVAL`).
    - `postgres`: PostgreSQL database with persisted volume `postgres_data`.
    - `redis`: Redis cache with persisted volume `redis_data`.
 
