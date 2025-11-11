@@ -102,7 +102,7 @@
     <a class="btn primary next-fab" id="goNext" href="hotels.html">다음</a>
 
     <script>
-      (function(){
+      window.addEventListener('DOMContentLoaded', function(){
         if(!window.Traivel){
           console.error('Traivel core script missing.');
           return;
@@ -111,7 +111,7 @@
         const state = Traivel.getState();
         const tbody = document.getElementById('flightRows');
         const sortSel = document.getElementById('sort');
-        const q = document.getElementById('q');
+  const q = document.getElementById('q');
         const btnSearch = document.getElementById('btnSearch');
         const nextBtn = document.getElementById('goNext');
 
@@ -127,13 +127,35 @@
           price: detailCard.querySelector('.price')
         };
 
-        let flights = Traivel.sample.flights.slice();
-        if(state.search?.departAirport){
-          flights = flights.filter(f => f.from === state.search.departAirport);
+        // 상태 기반으로 API에서 실제 항공권을 가져옵니다.
+  let flights = [];
+  let airportsMap = new Map(); // IATA -> { name, city }
+  let airlineKoMap = new Map(); // IATA airline code -> Korean name
+
+        async function loadAirlinesKo(){
+          try{
+            const res = await fetch('/api/travel/airlines/ko', { headers: { Accept: 'application/json' } });
+            if(res.ok){
+              const payload = await res.json();
+              const obj = payload?.data || {};
+              airlineKoMap = new Map(Object.entries(obj).map(([k,v]) => [String(k).toUpperCase(), String(v)]));
+            }
+          }catch(_){ /* ignore */ }
         }
-        if(state.search?.arrivalAirport){
-          const filtered = flights.filter(f => f.to === state.search.arrivalAirport);
-          if(filtered.length) flights = filtered;
+        function getAirlineNameKo(code){
+          const c = String(code || '').toUpperCase();
+          return airlineKoMap.get(c) || c;
+        }
+
+        async function loadAirportsMap(){
+          try{
+            const list = await Traivel.fetchAirports();
+            const arr = Array.isArray(list) && list.length ? list : Traivel.sample.airports;
+            airportsMap = new Map(arr.map(a => [String(a.code).toUpperCase(), { name: a.name || '', city: a.city || '' }]));
+          }catch(_){
+            const arr = Traivel.sample.airports;
+            airportsMap = new Map(arr.map(a => [String(a.code).toUpperCase(), { name: a.name || '', city: a.city || '' }]));
+          }
         }
 
         function render(list){
@@ -148,7 +170,7 @@
             tr.dataset.arrive = flight.arrive;
             tr.dataset.price = flight.price;
             tr.innerHTML = `
-              <td>${flight.airline}</td>
+              <td>${flight.airlineNameKo} (${flight.airline})</td>
               <td>${flight.code}</td>
               <td>${flight.from} → ${flight.to}</td>
               <td>${flight.depart} → ${flight.arrive}</td>
@@ -161,18 +183,13 @@
 
         function apply(){
           const kw = (q.value || '').trim().toLowerCase();
-          let list = Traivel.sample.flights.slice();
-          if(state.search?.departAirport){
-            list = list.filter(f => f.from === state.search.departAirport);
-          }
-          if(state.search?.arrivalAirport){
-            const filtered = list.filter(f => f.to === state.search.arrivalAirport);
-            if(filtered.length) list = filtered;
-          }
+          let list = flights.slice();
 
           if(kw){
             list = list.filter(f => {
-              const blob = `${f.airline} ${f.code} ${f.from} ${f.to}`.toLowerCase();
+              const fromMeta = airportsMap.get(String(f.from).toUpperCase()) || { name:'', city:'' };
+              const toMeta = airportsMap.get(String(f.to).toUpperCase()) || { name:'', city:'' };
+              const blob = `${f.airline} ${f.airlineNameKo || ''} ${f.code} ${f.from} ${f.to} ${fromMeta.name} ${fromMeta.city} ${toMeta.name} ${toMeta.city}`.toLowerCase();
               return blob.includes(kw);
             });
           }
@@ -180,7 +197,9 @@
           const mode = sortSel.value;
           list.sort((a,b)=>{
             if(mode === 'airlineAsc'){
-              return a.airline.localeCompare(b.airline, 'ko');
+              const an = (a.airlineNameKo || a.airline || '').toString();
+              const bn = (b.airlineNameKo || b.airline || '').toString();
+              return an.localeCompare(bn, 'ko');
             }
             if(mode === 'priceAsc'){
               return a.price - b.price;
@@ -243,10 +262,103 @@
         });
 
         sortSel.addEventListener('change', apply);
-        btnSearch.addEventListener('click', apply);
+  btnSearch.addEventListener('click', apply);
+  q.addEventListener('input', apply);
         q.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
 
-        apply();
+        // Amadeus Flight Offers를 검색해서 flights 배열을 채우고 렌더링합니다.
+        async function fetchFlightsFromAPI(){
+          const params = new URLSearchParams({
+            origin: (state.search?.departAirport || '').toUpperCase(),
+            destination: (state.search?.arrivalAirport || '').toUpperCase(),
+            departureDate: state.search?.departDate || '',
+            returnDate: state.search?.returnDate || '',
+            adults: String(Math.max(1, Number(state.search?.pax) || 1)),
+            nonStop: 'true'
+          });
+          try{
+            const res = await fetch(`/api/travel/flights?${params.toString()}`, { headers: { Accept: 'application/json' } });
+            if(!res.ok) throw new Error(`HTTP ${res.status}`);
+            const payload = await res.json();
+            const items = Array.isArray(payload?.data?.data) ? payload.data.data : (Array.isArray(payload?.data) ? payload.data : []);
+            flights = await mapAmadeusOffers(items);
+          }catch(err){
+            console.warn('flights: api failed, fallback to sample', err);
+            flights = Traivel.sample.flights.slice();
+          }
+          apply();
+        }
+
+        async function ensureRate(fromCurrency, toCurrency = 'KRW'){
+          const base = String(fromCurrency || 'USD').toUpperCase();
+          const target = String(toCurrency || 'KRW').toUpperCase();
+          window.__FX_RATES__ = window.__FX_RATES__ || {};
+          const key = `${base}_${target}`;
+          if(window.__FX_RATES__[key]) return window.__FX_RATES__[key];
+          try{
+            const res = await fetch(`/api/forex/rate?from=${encodeURIComponent(base)}&to=${encodeURIComponent(target)}`, { headers: { Accept: 'application/json' } });
+            if(res.ok){
+              const payload = await res.json();
+              const r = Number(payload?.data?.rate);
+              if(!isNaN(r) && r>0){ window.__FX_RATES__[key] = r; return r; }
+            }
+          }catch(_){ }
+          // fallback 대략값 (네트워크 장애 시 표시만 유지)
+          window.__FX_RATES__[key] = 1300;
+          return window.__FX_RATES__[key];
+        }
+
+        async function mapAmadeusOffers(offers){
+          const safe = Array.isArray(offers) ? offers : [];
+          const result = [];
+          for (let idx = 0; idx < safe.length; idx++){
+            const offer = safe[idx];
+            try{
+              const itin = Array.isArray(offer.itineraries) ? offer.itineraries[0] : null;
+              const seg = itin && Array.isArray(itin.segments) && itin.segments[0] ? itin.segments[0] : null;
+              if(!seg) return;
+              const from = seg.departure?.iataCode || '';
+              const to = seg.arrival?.iataCode || '';
+              const departISO = seg.departure?.at || '';
+              const arriveISO = seg.arrival?.at || '';
+              const carrier = seg.carrierCode || (seg.operating?.carrierCode) || 'AIR';
+              const flightNumber = seg.number ? `${carrier}${seg.number}` : `${carrier}-${idx+1}`;
+              const total = Number(offer.price?.total || offer.price || 0);
+              const cur = String(offer.price?.currency || 'USD').toUpperCase();
+              const rate = await ensureRate(cur, 'KRW');
+              const priceKrw = isNaN(total) ? 0 : Math.round(total * (isNaN(rate)?1:rate));
+              result.push({
+                airline: carrier,
+                airlineNameKo: getAirlineNameKo(carrier),
+                code: flightNumber,
+                from,
+                to,
+                depart: formatTimeRange(departISO),
+                arrive: formatTimeRange(arriveISO),
+                price: priceKrw,
+                currency: cur,
+                originalPrice: total
+              });
+            }catch(_){/* ignore broken item */}
+          }
+          // 최소한 한 건도 없으면 샘플로 대체
+          return result.length ? result : Traivel.sample.flights.slice();
+        }
+
+        function formatTimeRange(iso){
+          if(!iso) return '';
+          try{
+            const d = new Date(iso);
+            const hh = String(d.getHours()).padStart(2,'0');
+            const mm = String(d.getMinutes()).padStart(2,'0');
+            return `${hh}:${mm}`;
+          }catch(_){ return ''; }
+        }
+
+        (async ()=>{
+          await Promise.all([loadAirportsMap(), loadAirlinesKo()]);
+          await fetchFlightsFromAPI();
+        })();
 
         const savedFlight = Traivel.getState().flight;
         if(savedFlight){
@@ -260,7 +372,7 @@
             alert('항공편을 선택한 뒤 다음으로 이동해 주세요.');
           }
         });
-      })();
+      });
     </script>
   </body>
 </html>

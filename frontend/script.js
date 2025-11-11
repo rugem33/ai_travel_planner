@@ -1,3 +1,86 @@
+/*
+  TRAIVEL core frontend utilities
+  - Global state management via localStorage
+  - Sample data fallbacks
+  - API helpers for airports
+*/
+(function(){
+  const STORAGE_KEY = 'traivelState';
+
+  function readState(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){ return JSON.parse(raw); }
+    }catch(_){ /* ignore */ }
+    return {
+      search: {
+        departAirport: '',
+        arrivalAirport: '',
+        pax: 1,
+        departDate: '',
+        returnDate: ''
+      },
+      flight: null,
+      hotels: [],
+      activities: [],
+      attractions: [],
+      restaurants: [],
+      itinerary: { generatedAt: null, columns: [], htmlSnapshot: '' }
+    };
+  }
+
+  function writeState(next){
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    }catch(_){ /* ignore */ }
+  }
+
+  async function fetchAirports(keyword){
+    const params = new URLSearchParams();
+    if(typeof keyword === 'string' && keyword.trim()){
+      params.set('q', keyword.trim());
+    }
+    const url = '/api/travel/airports' + (params.toString() ? `?${params.toString()}` : '');
+    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if(!res.ok){ throw new Error(`HTTP ${res.status}`); }
+    const payload = await res.json();
+    return Array.isArray(payload?.data) ? payload.data : [];
+  }
+
+  const sample = {
+    airports: [
+      { code: 'ICN', name: 'Incheon Intl', city: 'Seoul', country: 'Korea' },
+      { code: 'GMP', name: 'Gimpo Intl', city: 'Seoul', country: 'Korea' },
+      { code: 'PUS', name: 'Gimhae Intl', city: 'Busan', country: 'Korea' },
+      { code: 'CJU', name: 'Jeju Intl', city: 'Jeju', country: 'Korea' },
+      { code: 'NRT', name: 'Narita Intl', city: 'Tokyo', country: 'Japan' },
+      { code: 'HND', name: 'Haneda', city: 'Tokyo', country: 'Japan' },
+      { code: 'JFK', name: 'John F. Kennedy Intl', city: 'New York', country: 'USA' },
+      { code: 'LAX', name: 'Los Angeles Intl', city: 'Los Angeles', country: 'USA' }
+    ],
+    flights: [
+      { airline: 'KE', code: 'KE123', from: 'ICN', to: 'NRT', depart: '09:10', arrive: '11:30', price: 185000 },
+      { airline: 'OZ', code: 'OZ456', from: 'GMP', to: 'HND', depart: '13:20', arrive: '15:35', price: 172000 },
+      { airline: 'JL', code: 'JL789', from: 'ICN', to: 'HND', depart: '18:40', arrive: '20:55', price: 214000 }
+    ]
+  };
+
+  const Traivel = {
+    getState: () => readState(),
+    setState: (next) => { writeState(next); return next; },
+    updateSection: (key, value) => {
+      const state = readState();
+      state[key] = value;
+      writeState(state);
+      return state;
+    },
+    clear: () => { try{ localStorage.removeItem(STORAGE_KEY); }catch(_){ } },
+    fetchAirports,
+    sample
+  };
+
+  window.Traivel = Traivel;
+})();
 (function(global){
   const STORAGE_KEY = 'traivel.state.v1';
   const defaultState = {

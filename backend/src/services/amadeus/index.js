@@ -31,6 +31,40 @@ async function getAccessToken () {
   return token
 }
 
+/**
+ * 공항/도시 검색 (Airport & City Search)
+ * @param {Object} options
+ * @param {string} options.keyword - 검색 키워드(영문 공항/도시명, IATA 코드 등)
+ * @param {string} [options.subType='AIRPORT'] - 'AIRPORT' | 'CITY' | 'AIRPORT,CITY'
+ * @param {number} [options.pageLimit=20] - 최대 반환 개수
+ * @returns {Promise<Array<{code:string,name:string,city:string,country?:string}>>}
+ */
+export async function searchAirports ({ keyword, subType = 'AIRPORT', pageLimit = 20 } = {}) {
+  if (!keyword || String(keyword).trim().length < 2) {
+    return []
+  }
+  const token = await getAccessToken()
+  const response = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations`, {
+    headers: { Authorization: `Bearer ${token}` },
+    params: {
+      subType,
+      keyword: String(keyword).trim(),
+      'page[limit]': pageLimit
+    }
+  })
+
+  const list = Array.isArray(response.data?.data) ? response.data.data : []
+  return list
+    .filter(item => item?.iataCode && (item?.name || item?.detailedName))
+    .map(item => ({
+      code: String(item.iataCode).toUpperCase(),
+      name: String(item.name || item.detailedName || '').trim(),
+      city: String(item.address?.cityName || '').trim(),
+      country: String(item.address?.countryName || '').trim(),
+      type: String(item.subType || '').toUpperCase() // AIRPORT | CITY
+    }))
+}
+
 export async function fetchFlights ({ origin, destination, departureDate, returnDate, adults }) {
   const token = await getAccessToken()
   const response = await axios.get(`${AMA_BASE_URL}/v2/shopping/flight-offers`, {
@@ -40,7 +74,8 @@ export async function fetchFlights ({ origin, destination, departureDate, return
       destinationLocationCode: destination,
       departureDate,
       returnDate,
-      adults
+      adults,
+      nonStop: true
     }
   })
 

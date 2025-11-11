@@ -1,7 +1,8 @@
-import { fetchFlights, fetchHotels } from '../services/amadeus/index.js'
+import { fetchFlights, fetchHotels, searchAirports } from '../services/amadeus/index.js'
 import { fetchAttractions, fetchRestaurants } from '../services/google/places.js'
 import { buildItinerary } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
+import { connectPostgres } from '../utils/postgres.js'
 
 export async function getFlights (req, res, next) {
   try {
@@ -54,7 +55,45 @@ export async function createItinerary (req, res, next) {
 
 export async function getAirports (req, res, next) {
   try {
-    res.json({ data: airports })
+    const q = String(req.query.q || '').trim()
+    // 기본: 정적 데이터
+    let list = airports
+
+    // 키워드가 2자 이상이면 Amadeus 검색 시도 (공항+도시 동시 검색)
+    if (q.length >= 2) {
+      try {
+        const items = await searchAirports({ keyword: q, subType: 'AIRPORT,CITY', pageLimit: 25 })
+        if (items?.length) {
+          list = items
+          // DB에 비동기 저장 (실패해도 무시)
+          ;(async () => {
+            try {
+              const pg = await connectPostgres()
+              await pg.query(`CREATE TABLE IF NOT EXISTS airports (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                city TEXT,
+                country TEXT
+              )`)
+              const upsertSQL = `INSERT INTO airports(code,name,city,country)
+                                 VALUES($1,$2,$3,$4)
+                                 ON CONFLICT (code) DO UPDATE SET
+                                   name = EXCLUDED.name,
+                                   city = EXCLUDED.city,
+                                   country = EXCLUDED.country`
+              for (const a of items) {
+                await pg.query(upsertSQL, [a.code, a.name, a.city || null, a.country || null])
+              }
+            } catch (_) {}
+          })()
+        }
+      } catch (err) {
+        // Amadeus 실패 시 무시하고 정적 데이터 반환
+        console.warn('getAirports: amadeus search failed', err?.message)
+      }
+    }
+
+    res.json({ data: list })
   } catch (error) {
     next(error)
   }

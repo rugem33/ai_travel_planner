@@ -7,6 +7,7 @@ import {
   createItinerary,
   getAirports
 } from '../controllers/travel-controller.js'
+import airlinesRouter from './airlines.js'
 
 const router = Router()
 
@@ -16,5 +17,8 @@ router.get('/attractions', getAttractions)
 router.get('/restaurants', getRestaurants)
 router.get('/airports', getAirports)
 router.post('/itinerary', createItinerary)
+
+// 하위 라우터: 항공사 정보
+router.use('/airlines', airlinesRouter)
 
 export default router

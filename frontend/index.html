@@ -24,15 +24,13 @@
     <div class="row top">
       <div class="field">
         <label for="depAir">출발 공항</label>
-        <select id="depAir">
-          <option value="">출발 공항을 선택하세요</option>
-        </select>
+        <input id="depAir" list="depAirList" placeholder="출발 공항 코드 또는 이름 입력" />
+        <datalist id="depAirList"></datalist>
       </div>
       <div class="field">
         <label for="arrAir">도착 공항</label>
-        <select id="arrAir">
-          <option value="">도착 공항을 선택하세요</option>
-        </select>
+        <input id="arrAir" list="arrAirList" placeholder="도착 공항 코드 또는 이름 입력" />
+        <datalist id="arrAirList"></datalist>
       </div>
       <div class="field">
         <label for="pax">인원 수</label>
@@ -67,7 +65,7 @@
 </footer>
 
 <script>
-(function(){
+window.addEventListener('DOMContentLoaded', function(){
   if(!window.Traivel){
     console.error('Traivel core script not loaded.');
     return;
@@ -75,42 +73,32 @@
 
   const depAir = document.getElementById('depAir');
   const arrAir = document.getElementById('arrAir');
+  const depList = document.getElementById('depAirList');
+  const arrList = document.getElementById('arrAirList');
   const pax = document.getElementById('pax');
   const dep = document.getElementById('departDate');
   const ret = document.getElementById('returnDate');
   const btn = document.getElementById('btnSearch');
   const reset = document.getElementById('btnReset');
-  const selects = [
-    { el: depAir, placeholder: '출발 공항을 선택하세요' },
-    { el: arrAir, placeholder: '도착 공항을 선택하세요' }
-  ];
+  let lastAirports = [];
 
-  function setOptions(selectEl, placeholder, airports){
-    if(!selectEl) return;
-    const options = [
-      `<option value="">${placeholder}</option>`
-    ].concat(
-      (airports || []).map(airport => {
-        const cityLabel = airport.city ? ` (${airport.city})` : '';
-        return `<option value="${airport.code}">${airport.code} - ${airport.name}${cityLabel}</option>`;
-      })
-    );
-    selectEl.innerHTML = options.join('');
+  function setOptions(listEl, airports){
+    if(!listEl) return;
+    const options = (airports || []).map(airport => {
+      const cityLabel = airport.city ? ` (${airport.city})` : '';
+      const label = `${airport.code} - ${airport.name}${cityLabel}`.trim();
+      // datalist는 value 기준으로 필터링하므로, value에 라벨을 넣어 이름/도시로도 검색되게 함
+      return `<option value="${label}"></option>`;
+    });
+    listEl.innerHTML = options.join('');
   }
 
   function applySaved(){
     if(!saved) return;
     const depValue = (saved.departAirport || '').toUpperCase();
     const arrValue = (saved.arrivalAirport || '').toUpperCase();
-    const ensureOption = (selectEl, value) => {
-      if(!value) return;
-      const exists = Array.from(selectEl.options).some(opt => opt.value === value);
-      if(exists){
-        selectEl.value = value;
-      }
-    };
-    ensureOption(depAir, depValue);
-    ensureOption(arrAir, arrValue);
+    if(depValue) depAir.value = depValue;
+    if(arrValue) arrAir.value = arrValue;
   }
 
   function populateAirports(list){
@@ -120,7 +108,9 @@
       const labelB = `${b.city || ''}${b.name}`.trim();
       return labelA.localeCompare(labelB, 'ko');
     });
-    selects.forEach(({ el, placeholder }) => setOptions(el, placeholder, airports));
+    lastAirports = airports;
+    setOptions(depList, airports);
+    setOptions(arrList, airports);
     applySaved();
   }
 
@@ -140,10 +130,45 @@
       populateAirports(Traivel.sample.airports);
     });
 
+  // 입력 시 자동완성: 2글자 이상이면 Amadeus 검색하여 datalist 채우기
+  function debounce(fn, ms){
+    let t; return (...args)=>{ clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
+  }
+  const handleTypeahead = debounce(async (ev)=>{
+    try{
+      const kw = String(ev.target.value || '').trim();
+      if(kw.length < 2) return; // 너무 짧으면 요청 안 함
+      const res = await fetch(`/api/travel/airports?q=${encodeURIComponent(kw)}`, { headers: { Accept: 'application/json' } });
+      if(!res.ok) return;
+      const payload = await res.json();
+      if(Array.isArray(payload?.data) && payload.data.length){
+        populateAirports(payload.data);
+      }
+    }catch(err){ console.warn('typeahead failed', err); }
+  }, 250);
+
+  depAir.addEventListener('input', handleTypeahead);
+  arrAir.addEventListener('input', handleTypeahead);
+
+  function extractCode(inputValue){
+    const s = String(inputValue || '').trim();
+    // 패턴: "CODE - NAME" 형태면 앞 3글자 코드를 사용
+    const m = s.match(/^([A-Za-z]{3})\b/);
+    if(m) return m[1].toUpperCase();
+    // 매칭되는 공항/도시 라벨을 찾아 코드 반환
+    const found = lastAirports.find(a => {
+      const cityLabel = a.city ? ` (${a.city})` : '';
+      const label = `${a.code} - ${a.name}${cityLabel}`.trim().toLowerCase();
+      return label === s.toLowerCase();
+    });
+    if(found) return String(found.code).toUpperCase();
+    return s.toUpperCase();
+  }
+
   btn.addEventListener('click', ()=>{
     const search = {
-      departAirport: (depAir.value || '').trim().toUpperCase(),
-      arrivalAirport: (arrAir.value || '').trim().toUpperCase(),
+      departAirport: extractCode(depAir.value),
+      arrivalAirport: extractCode(arrAir.value),
       pax: Math.max(1, Number(pax.value) || 1),
       departDate: dep.value,
       returnDate: ret.value
@@ -170,7 +195,7 @@
     Traivel.clear();
     try{ localStorage.removeItem('itineraryPlanHTML'); }catch(_){ }
   });
-})();
+});
 </script>
 </body>
 </html>
