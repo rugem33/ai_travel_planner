@@ -21,7 +21,7 @@
     user: null
   };
 
-  const sampleAirports = [
+  const defaultAirports = [
     { code: 'ICN', name: '인천국제공항', city: '서울' },
     { code: 'GMP', name: '김포국제공항', city: '서울' },
     { code: 'CJU', name: '제주국제공항', city: '제주' },
@@ -33,6 +33,61 @@
     { code: 'JFK', name: '존F.케네디공항', city: '뉴욕' },
     { code: 'SFO', name: '샌프란시스코공항', city: '샌프란시스코' }
   ];
+  let airportCache = defaultAirports.map(deepClone);
+  function normalizeAirport(entry){
+    if(!entry || typeof entry !== 'object') return null;
+    const code = String(entry.code || '').trim().toUpperCase();
+    const name = String(entry.name || '').trim();
+    const city = String(entry.city || entry.municipality || '').trim();
+    if(!code || !name) return null;
+    return { code, name, city };
+  }
+
+  function setAirports(list){
+    if(!Array.isArray(list) || !list.length){
+      airportCache = defaultAirports.map(deepClone);
+      return getAirports();
+    }
+    const mapped = list
+      .map(normalizeAirport)
+      .filter(Boolean)
+      .sort((a, b) => a.code.localeCompare(b.code, 'en'));
+    if(mapped.length){
+      const deduped = [];
+      const seen = new Set();
+      mapped.forEach(item => {
+        if(!seen.has(item.code)){
+          seen.add(item.code);
+          deduped.push(item);
+        }
+      });
+      airportCache = deduped;
+    }else{
+      airportCache = defaultAirports.map(deepClone);
+    }
+    return getAirports();
+  }
+
+  function getAirports(){
+    return airportCache.map(deepClone);
+  }
+
+  async function fetchAirportsFromAPI(){
+    try{
+      const res = await fetch('/api/travel/airports', { headers: { Accept: 'application/json' } });
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      const payload = await res.json();
+      if(payload && Array.isArray(payload.data)){
+        setAirports(payload.data);
+      }
+    }catch(err){
+      console.warn('traivel: failed to fetch airports from api', err);
+      if(!airportCache.length){
+        setAirports(defaultAirports);
+      }
+    }
+    return getAirports();
+  }
 
   const sampleFlights = [
     { airline: 'TRAIVEL AIR', code: 'TR101', from: 'ICN', to: 'NRT', depart: '09:00', arrive: '11:30', price: 120000 },
@@ -174,7 +229,7 @@
   }
 
   function findCityByAirport(code){
-    const airport = sampleAirports.find(a => a.code === code);
+    const airport = airportCache.find(a => a.code === code);
     return airport ? airport.city : '';
   }
 
@@ -306,12 +361,15 @@
     computeItinerary,
     saveItinerary,
     sample: {
-      airports: sampleAirports,
+      get airports(){ return getAirports(); },
       flights: sampleFlights,
       hotels: sampleHotels,
       attractions: sampleAttractions,
       restaurants: sampleRestaurants
-    }
+    },
+    fetchAirports: fetchAirportsFromAPI,
+    getAirports,
+    setAirports
   };
 
   global.Traivel = api;
