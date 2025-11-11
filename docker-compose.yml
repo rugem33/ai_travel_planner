@@ -19,6 +19,7 @@ services:
     volumes:
       - ./backend:/usr/src/app
       - /usr/src/app/node_modules
+      - ./frontend:/usr/src/frontend:ro
     working_dir: /usr/src/app
     command: ["/bin/sh", "/usr/src/app/scripts/docker-entrypoint.sh"]
     restart: unless-stopped

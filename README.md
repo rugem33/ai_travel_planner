@@ -75,6 +75,14 @@ Windows users who previously cloned this repository should re-clone or run `git 
    - `postgres`: PostgreSQL database with persisted volume `postgres_data`.
    - `redis`: Redis cache with persisted volume `redis_data`.
 
+   Once the containers are healthy you can open the static frontend that is served by Express:
+
+   - `http://localhost:4000/` renders `frontend/index.html`.
+   - Other pages are available through their filenames, for example `http://localhost:4000/login.html` or `http://localhost:4000/itinerary-create.html`.
+
+   All asset requests (JavaScript, CSS, images) are automatically routed through the backend container, so no separate static web server is required during development.
+
+
 3. **Manual backend setup (optional)**
 
    ```bash
