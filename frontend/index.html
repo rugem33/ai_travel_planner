@@ -24,11 +24,15 @@
     <div class="row top">
       <div class="field">
         <label for="depAir">출발 공항</label>
-        <input id="depAir" placeholder="예) ICN (인천)" list="airportList" autocomplete="off" />
+        <select id="depAir">
+          <option value="">출발 공항을 선택하세요</option>
+        </select>
       </div>
       <div class="field">
         <label for="arrAir">도착 공항</label>
-        <input id="arrAir" placeholder="예) NRT (나리타)" list="airportList" autocomplete="off" />
+        <select id="arrAir">
+          <option value="">도착 공항을 선택하세요</option>
+        </select>
       </div>
       <div class="field">
         <label for="pax">인원 수</label>
@@ -55,8 +59,6 @@
   </div>
 </main>
 
-<datalist id="airportList"></datalist>
-
 <footer class="site-footer">
   <div class="footer-inner">
     <span>© 2025 TRAIVEL</span>
@@ -78,27 +80,70 @@
   const ret = document.getElementById('returnDate');
   const btn = document.getElementById('btnSearch');
   const reset = document.getElementById('btnReset');
-  const airportList = document.getElementById('airportList');
+  const selects = [
+    { el: depAir, placeholder: '출발 공항을 선택하세요' },
+    { el: arrAir, placeholder: '도착 공항을 선택하세요' }
+  ];
 
-  // datalist for airports
-  airportList.innerHTML = Traivel.sample.airports
-    .map(a => `<option value="${a.code}">${a.name} (${a.city})</option>`)
-    .join('');
+  function setOptions(selectEl, placeholder, airports){
+    if(!selectEl) return;
+    const options = [
+      `<option value="">${placeholder}</option>`
+    ].concat(
+      (airports || []).map(airport => {
+        const cityLabel = airport.city ? ` (${airport.city})` : '';
+        return `<option value="${airport.code}">${airport.code} - ${airport.name}${cityLabel}</option>`;
+      })
+    );
+    selectEl.innerHTML = options.join('');
+  }
+
+  function applySaved(){
+    if(!saved) return;
+    const depValue = (saved.departAirport || '').toUpperCase();
+    const arrValue = (saved.arrivalAirport || '').toUpperCase();
+    const ensureOption = (selectEl, value) => {
+      if(!value) return;
+      const exists = Array.from(selectEl.options).some(opt => opt.value === value);
+      if(exists){
+        selectEl.value = value;
+      }
+    };
+    ensureOption(depAir, depValue);
+    ensureOption(arrAir, arrValue);
+  }
+
+  function populateAirports(list){
+    const airports = Array.isArray(list) && list.length ? list.slice() : Traivel.sample.airports;
+    airports.sort((a, b) => {
+      const labelA = `${a.city || ''}${a.name}`.trim();
+      const labelB = `${b.city || ''}${b.name}`.trim();
+      return labelA.localeCompare(labelB, 'ko');
+    });
+    selects.forEach(({ el, placeholder }) => setOptions(el, placeholder, airports));
+    applySaved();
+  }
 
   const state = Traivel.getState();
   const saved = state.search;
   if(saved){
-    depAir.value = saved.departAirport || '';
-    arrAir.value = saved.arrivalAirport || '';
     pax.value = saved.pax || 1;
     dep.value = saved.departDate || '';
     ret.value = saved.returnDate || '';
   }
 
+  populateAirports(Traivel.sample.airports);
+  Traivel.fetchAirports()
+    .then(populateAirports)
+    .catch(err => {
+      console.warn('공항 정보를 불러오는 중 문제가 발생했습니다.', err);
+      populateAirports(Traivel.sample.airports);
+    });
+
   btn.addEventListener('click', ()=>{
     const search = {
-      departAirport: depAir.value.trim().toUpperCase(),
-      arrivalAirport: arrAir.value.trim().toUpperCase(),
+      departAirport: (depAir.value || '').trim().toUpperCase(),
+      arrivalAirport: (arrAir.value || '').trim().toUpperCase(),
       pax: Math.max(1, Number(pax.value) || 1),
       departDate: dep.value,
       returnDate: ret.value
