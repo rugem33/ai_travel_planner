@@ -7,9 +7,6 @@
     <title>TRAIVEL - 숙소</title>
     <link rel="stylesheet" href="styles.css" />
     <script defer src="script.js"></script>
-    <style>
-      
-    </style>
   </head>
   <body>
     <header class="site-header">
@@ -68,55 +65,17 @@
                   <th></th>
                 </tr>
               </thead>
-              <tbody id="hotelRows">
-                <!-- 예시 데이터 (검색/정렬을 위한 data-* 포함) -->
-                <tr data-area="도심" data-checkin="15:00" data-checkout="11:00" data-name="트래이벨 호텔" data-price="98000" data-rating="4.6">
-                  <td>트래이벨 호텔</td>
-                  <td>도심</td>
-                  <td>15:00</td>
-                  <td>11:00</td>
-                  <td>★ 4.6</td>
-                  <td style="text-align:right">₩98,000</td>
-                  <td><button class="btn primary">선택</button></td>
-                </tr>
-                <tr data-area="해변" data-checkin="14:00" data-checkout="10:00" data-name="하버 뷰" data-price="128000" data-rating="4.8">
-                  <td>하버 뷰</td>
-                  <td>해변</td>
-                  <td>14:00</td>
-                  <td>10:00</td>
-                  <td>★ 4.8</td>
-                  <td style="text-align:right">₩128,000</td>
-                  <td><button class="btn primary">선택</button></td>
-                </tr>
-                <tr data-area="숲속" data-checkin="16:00" data-checkout="11:00" data-name="포레스트 인" data-price="76000" data-rating="4.2">
-                  <td>포레스트 인</td>
-                  <td>숲속</td>
-                  <td>16:00</td>
-                  <td>11:00</td>
-                  <td>★ 4.2</td>
-                  <td style="text-align:right">₩76,000</td>
-                  <td><button class="btn primary">선택</button></td>
-                </tr>
-              </tbody>
+              <tbody id="hotelRows"></tbody>
             </table>
           </div>
 
-          <!-- 우측: 선택한 숙소 정보 패널 -->
-          <aside class="detail-card" id="hotelDetail" aria-hidden="true">
+          <!-- 우측: 선택한 숙소 리스트 -->
+          <aside class="detail-card" id="hotelDetail">
             <div class="detail-inner">
               <h2 class="h2">선택한 숙소</h2>
-              <div class="empty">아직 숙소를 선택하지 않았습니다.</div>
-              <div class="info" style="display:none">
-                <p><strong class="name"></strong> <span class="muted code"></span></p>
-                <p class="area muted"></p>
-                <p>체크인: <span class="checkin"></span> / 체크아웃: <span class="checkout"></span></p>
-                <p>평점: <span class="rating"></span></p>
-                <p>가격: <strong class="price"></strong></p>
-                <div class="actions">
-                  <button class="btn primary" id="confirmHotel">이 숙소 선택</button>
-                  <button class="btn" id="clearHotel">지우기</button>
-                </div>
-              </div>
+              <p class="muted" id="hotelHint">최대 여러 개까지 추가할 수 있습니다.</p>
+              <ul class="selection-list" id="selectedHotels"></ul>
+              <div class="empty" id="hotelEmpty">아직 숙소를 선택하지 않았습니다.</div>
             </div>
           </aside>
         </div>
@@ -130,133 +89,133 @@
     </footer>
 
     <!-- 우측 하단 다음 버튼 -->
-    <a class="btn primary next-fab" href="activity-time.html">다음</a>
+    <a class="btn primary next-fab" id="hotelNext" href="activity-time.html">다음</a>
 
     <script>
       (function(){
+        if(!window.Traivel){
+          console.error('Traivel core script missing.');
+          return;
+        }
+
         const tbody = document.getElementById('hotelRows');
         const sortSel = document.getElementById('sort');
         const q = document.getElementById('q');
         const btnSearch = document.getElementById('btnSearch');
+        const selectedList = document.getElementById('selectedHotels');
+        const empty = document.getElementById('hotelEmpty');
+        const nextBtn = document.getElementById('hotelNext');
 
-        function getRows(){ return Array.from(tbody.querySelectorAll('tr')); }
-        function render(rows){ tbody.innerHTML = ''; rows.forEach(r => tbody.appendChild(r)); }
+        const state = Traivel.getState();
+        const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
 
-        function applySearchAndSort(){
-          const kw = (q.value||'').trim().toLowerCase();
-          let rows = getRows();
+        function getBaseList(){
+          let list = Traivel.sample.hotels.slice();
+          if(targetCity){
+            const filtered = list.filter(h => h.city === targetCity);
+            if(filtered.length) list = filtered;
+          }
+          return list;
+        }
 
-          // filter by name/area
+        function render(list){
+          tbody.innerHTML = '';
+          list.forEach(hotel => {
+            const tr = document.createElement('tr');
+            tr.dataset.name = hotel.name;
+            tr.dataset.area = hotel.area;
+            tr.dataset.checkin = hotel.checkin;
+            tr.dataset.checkout = hotel.checkout;
+            tr.dataset.rating = hotel.rating;
+            tr.dataset.price = hotel.price;
+            tr.innerHTML = `
+              <td>${hotel.name}</td>
+              <td>${hotel.area}</td>
+              <td>${hotel.checkin}</td>
+              <td>${hotel.checkout}</td>
+              <td>★ ${hotel.rating.toFixed(1)}</td>
+              <td style="text-align:right">₩${Number(hotel.price).toLocaleString()}</td>
+              <td><button class="btn primary select-hotel" type="button">선택</button></td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+
+        function apply(){
+          const kw = (q.value || '').trim().toLowerCase();
+          const mode = sortSel.value;
+          let list = getBaseList();
+
           if(kw){
-            rows = rows.filter(r => {
-              const s = [r.dataset.name, r.dataset.area].join(' ').toLowerCase();
-              return s.includes(kw);
-            });
+            list = list.filter(h => `${h.name} ${h.area} ${h.city}`.toLowerCase().includes(kw));
           }
 
-          const mode = sortSel.value;
-          rows.sort((a,b)=>{
-            if(mode === 'ratingDesc'){
-              return Number(b.dataset.rating) - Number(a.dataset.rating);
-            }else if(mode === 'priceAsc'){
-              return Number(a.dataset.price) - Number(b.dataset.price);
-            }else if(mode === 'priceDesc'){
-              return Number(b.dataset.price) - Number(a.dataset.price);
-            }
+          list.sort((a,b)=>{
+            if(mode === 'ratingDesc') return b.rating - a.rating;
+            if(mode === 'priceAsc') return a.price - b.price;
+            if(mode === 'priceDesc') return b.price - a.price;
             return 0;
           });
 
-          render(rows);
+          render(list);
         }
 
-        sortSel.addEventListener('change', applySearchAndSort);
-        btnSearch.addEventListener('click', applySearchAndSort);
-        q.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); applySearchAndSort(); }});
-
-        // initial
-        applySearchAndSort();
-
-        // --- detail panel: selection handling ---
-        const hotelDetail = document.getElementById('hotelDetail');
-        const hotelEmpty = hotelDetail.querySelector('.empty');
-        const hotelInfo = hotelDetail.querySelector('.info');
-        const hotelFields = {
-          name: hotelDetail.querySelector('.name'),
-          area: hotelDetail.querySelector('.area'),
-          checkin: hotelDetail.querySelector('.checkin'),
-          checkout: hotelDetail.querySelector('.checkout'),
-          rating: hotelDetail.querySelector('.rating'),
-          price: hotelDetail.querySelector('.price')
-        };
-
-        function attachHotelButtons(){
-          tbody.querySelectorAll('button.btn.primary').forEach(btn=>{
-            btn.classList.add('select-hotel');
-            btn.removeEventListener('click', onHotelSelectClick);
-            btn.addEventListener('click', onHotelSelectClick);
+        function syncSelected(){
+          const selected = Traivel.getState().hotels || [];
+          selectedList.innerHTML = '';
+          selected.forEach(item => {
+            const li = document.createElement('li');
+            li.innerHTML = `
+              <div>
+                <strong>${item.name}</strong>
+                <span class="muted">${item.area} · ₩${Number(item.price).toLocaleString()}</span>
+              </div>
+              <button class="btn ghost" type="button" data-name="${item.name}">삭제</button>
+            `;
+            selectedList.appendChild(li);
           });
+          empty.style.display = selected.length ? 'none' : '';
         }
 
-        function onHotelSelectClick(e){
-          const tr = e.currentTarget.closest('tr');
-          selectHotel(tr);
-        }
-
-        function selectHotel(tr){
+        tbody.addEventListener('click', (e)=>{
+          const btn = e.target.closest('button.select-hotel');
+          if(!btn) return;
+          const tr = btn.closest('tr');
           if(!tr) return;
-          getRows().forEach(r=>r.classList.remove('selected'));
-          tr.classList.add('selected');
-
-          hotelFields.name.textContent = tr.dataset.name || tr.cells[0].textContent;
-          hotelFields.area.textContent = tr.dataset.area || '';
-          hotelFields.checkin.textContent = tr.dataset.checkin || '';
-          hotelFields.checkout.textContent = tr.dataset.checkout || '';
-          hotelFields.rating.textContent = tr.dataset.rating || tr.cells[4].textContent;
-          hotelFields.price.textContent = tr.dataset.price ? `₩${Number(tr.dataset.price).toLocaleString()}` : tr.cells[5].textContent;
-
-          hotelEmpty.style.display = 'none';
-          hotelInfo.style.display = '';
-          hotelDetail.setAttribute('aria-hidden','false');
-
-          try{ localStorage.setItem('selectedHotel', JSON.stringify({name: tr.dataset.name, price: tr.dataset.price})); }catch(_){ }
-        }
-
-        document.getElementById('confirmHotel').addEventListener('click', ()=>{
-          alert('프론트엔드 시연: 선택된 숙소가 저장되었습니다. (백엔드 연동 필요)');
-        });
-        document.getElementById('clearHotel').addEventListener('click', ()=>{
-          getRows().forEach(r=>r.classList.remove('selected'));
-          hotelEmpty.style.display = '';
-          hotelInfo.style.display = 'none';
-          hotelDetail.setAttribute('aria-hidden','true');
-          try{ localStorage.removeItem('selectedHotel'); }catch(_){ }
+          const hotel = {
+            name: tr.dataset.name,
+            area: tr.dataset.area,
+            checkin: tr.dataset.checkin,
+            checkout: tr.dataset.checkout,
+            rating: Number(tr.dataset.rating),
+            price: Number(tr.dataset.price)
+          };
+          Traivel.pushToList('hotels', hotel, item => item.name === hotel.name);
+          syncSelected();
         });
 
-        // seed listeners and restore
-        attachHotelButtons();
-        try{
-          const sel = JSON.parse(localStorage.getItem('selectedHotel'));
-          if(sel && sel.name){
-            const row = getRows().find(r=>r.dataset.name === sel.name);
-            if(row) selectHotel(row);
+        selectedList.addEventListener('click', (e)=>{
+          const btn = e.target.closest('button[data-name]');
+          if(!btn) return;
+          const name = btn.getAttribute('data-name');
+          Traivel.removeFromList('hotels', item => item.name === name);
+          syncSelected();
+        });
+
+        sortSel.addEventListener('change', apply);
+        btnSearch.addEventListener('click', apply);
+        q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
+
+        apply();
+        syncSelected();
+
+        nextBtn.addEventListener('click', (e)=>{
+          if(!(Traivel.getState().hotels || []).length){
+            e.preventDefault();
+            alert('숙소를 최소 1개 이상 선택해 주세요.');
           }
-        }catch(_){ }
+        });
       })();
-
-      // API 연동 예시 (후속 작업):
-      // fetch('/api/hotels?q=...&sort=...').then(r=>r.json()).then(data => {
-      //   const tbody = document.getElementById('hotelRows');
-      //   tbody.innerHTML = data.items.map(h => `
-      //     <tr data-name="${h.name}" data-area="${h.area}" data-checkin="${h.checkin}" data-checkout="${h.checkout}" data-rating="${h.rating}" data-price="${h.price}">
-      //       <td>${h.name}</td>
-      //       <td>${h.area}</td>
-      //       <td>${h.checkin}</td>
-      //       <td>${h.checkout}</td>
-      //       <td>★ ${Number(h.rating).toFixed(1)}</td>
-      //       <td style="text-align:right">₩${Number(h.price).toLocaleString('ko-KR')}</td>
-      //     </tr>
-      //   `).join('');
-      // });
     </script>
   </body>
 </html>

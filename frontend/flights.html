@@ -45,7 +45,7 @@
             <button class="btn" id="btnSearch" type="button">검색</button>
             <label>정렬
               <select id="sort">
-                <option value="depart">출발시간</option>
+                <option value="airlineAsc">항공사명 오름차순</option>
                 <option value="priceAsc">가격 낮은순</option>
                 <option value="priceDesc">가격 높은순</option>
               </select>
@@ -66,33 +66,7 @@
                   <th></th>
                 </tr>
               </thead>
-              <tbody id="flightRows">
-                <!-- 예시 데이터: data-* 속성 포함 (정렬/검색 용) -->
-                <tr data-airline="TRAIVEL AIR" data-arrive="11:30" data-code="TR101" data-depart="09:00" data-from="ICN" data-price="120000" data-to="NRT">
-                  <td>TRAIVEL AIR</td>
-                  <td>TR101</td>
-                  <td>ICN → NRT</td>
-                  <td>09:00 → 11:30</td>
-                  <td style="text-align:right">₩120,000</td>
-                  <td><button class="btn primary">선택</button></td>
-                </tr>
-                <tr data-airline="TRAIVEL AIR" data-arrive="14:40" data-code="TR203" data-depart="12:10" data-from="ICN" data-price="135000" data-to="NRT">
-                  <td>TRAIVEL AIR</td>
-                  <td>TR203</td>
-                  <td>ICN → NRT</td>
-                  <td>12:10 → 14:40</td>
-                  <td style="text-align:right">₩135,000</td>
-                  <td><button class="btn primary">선택</button></td>
-                </tr>
-                <tr data-airline="TR STAR" data-arrive="08:45" data-code="TS330" data-depart="07:40" data-from="GMP" data-price="68000" data-to="CJU">
-                  <td>TR STAR</td>
-                  <td>TS330</td>
-                  <td>GMP → CJU</td>
-                  <td>07:40 → 08:45</td>
-                  <td style="text-align:right">₩68,000</td>
-                  <td><button class="btn primary">선택</button></td>
-                </tr>
-              </tbody>
+              <tbody id="flightRows"></tbody>
             </table>
           </div>
 
@@ -125,14 +99,21 @@
     </footer>
 
     <!-- 우측 하단 다음 버튼 -->
-    <a class="btn primary next-fab" href="hotels.html">다음</a>
+    <a class="btn primary next-fab" id="goNext" href="hotels.html">다음</a>
 
     <script>
       (function(){
+        if(!window.Traivel){
+          console.error('Traivel core script missing.');
+          return;
+        }
+
+        const state = Traivel.getState();
         const tbody = document.getElementById('flightRows');
         const sortSel = document.getElementById('sort');
         const q = document.getElementById('q');
         const btnSearch = document.getElementById('btnSearch');
+        const nextBtn = document.getElementById('goNext');
 
         const detailCard = document.getElementById('flightDetail');
         const detailEmpty = detailCard.querySelector('.empty');
@@ -146,131 +127,139 @@
           price: detailCard.querySelector('.price')
         };
 
-        function timeToMin(t){ const [h,m] = t.split(':').map(Number); return h*60+m; }
-
-        function getRows(){ return Array.from(tbody.querySelectorAll('tr')); }
-
-        function render(rows){
-          tbody.innerHTML = '';
-          rows.forEach(r => tbody.appendChild(r));
-          attachRowButtons();
+        let flights = Traivel.sample.flights.slice();
+        if(state.search?.departAirport){
+          flights = flights.filter(f => f.from === state.search.departAirport);
+        }
+        if(state.search?.arrivalAirport){
+          const filtered = flights.filter(f => f.to === state.search.arrivalAirport);
+          if(filtered.length) flights = filtered;
         }
 
-        function applySearchAndSort(){
-          const kw = (q.value||'').trim().toLowerCase();
-          let rows = getRows();
+        function render(list){
+          tbody.innerHTML = '';
+          list.forEach(flight => {
+            const tr = document.createElement('tr');
+            tr.dataset.airline = flight.airline;
+            tr.dataset.code = flight.code;
+            tr.dataset.from = flight.from;
+            tr.dataset.to = flight.to;
+            tr.dataset.depart = flight.depart;
+            tr.dataset.arrive = flight.arrive;
+            tr.dataset.price = flight.price;
+            tr.innerHTML = `
+              <td>${flight.airline}</td>
+              <td>${flight.code}</td>
+              <td>${flight.from} → ${flight.to}</td>
+              <td>${flight.depart} → ${flight.arrive}</td>
+              <td style="text-align:right">₩${Number(flight.price).toLocaleString()}</td>
+              <td><button class="btn primary select-flight" type="button">선택</button></td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
 
-          // filter
+        function apply(){
+          const kw = (q.value || '').trim().toLowerCase();
+          let list = Traivel.sample.flights.slice();
+          if(state.search?.departAirport){
+            list = list.filter(f => f.from === state.search.departAirport);
+          }
+          if(state.search?.arrivalAirport){
+            const filtered = list.filter(f => f.to === state.search.arrivalAirport);
+            if(filtered.length) list = filtered;
+          }
+
           if(kw){
-            rows = rows.filter(r => {
-              const s = [
-                r.dataset.airline, r.dataset.code,
-                r.dataset.from, r.dataset.to
-              ].join(' ').toLowerCase();
-              return s.includes(kw);
+            list = list.filter(f => {
+              const blob = `${f.airline} ${f.code} ${f.from} ${f.to}`.toLowerCase();
+              return blob.includes(kw);
             });
           }
 
-          // sort
           const mode = sortSel.value;
-          rows.sort((a,b)=>{
-            if(mode === 'depart'){
-              return timeToMin(a.dataset.depart) - timeToMin(b.dataset.depart);
-            }else if(mode === 'priceAsc'){
-              return Number(a.dataset.price) - Number(b.dataset.price);
-            }else if(mode === 'priceDesc'){
-              return Number(b.dataset.price) - Number(a.dataset.price);
+          list.sort((a,b)=>{
+            if(mode === 'airlineAsc'){
+              return a.airline.localeCompare(b.airline, 'ko');
+            }
+            if(mode === 'priceAsc'){
+              return a.price - b.price;
+            }
+            if(mode === 'priceDesc'){
+              return b.price - a.price;
             }
             return 0;
           });
 
-          render(rows);
-        }
-
-        // click handlers for row buttons
-        function attachRowButtons(){
-          const buttons = tbody.querySelectorAll('button.select-flight');
-          buttons.forEach(btn => {
-            btn.removeEventListener('click', onSelectClick);
-            btn.addEventListener('click', onSelectClick);
-          });
-        }
-
-        function onSelectClick(e){
-          const btn = e.currentTarget;
-          const tr = btn.closest('tr');
-          selectFlight(tr);
+          render(list);
         }
 
         function selectFlight(tr){
+          tbody.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
           if(!tr) return;
-          // highlight
-          getRows().forEach(r => r.classList.remove('selected'));
           tr.classList.add('selected');
-
-          // populate detail panel
-          detail.airline.textContent = tr.dataset.airline || tr.cells[0].textContent;
+          detail.airline.textContent = tr.dataset.airline;
           detail.code.textContent = tr.dataset.code ? `(${tr.dataset.code})` : '';
-          detail.route.textContent = tr.cells[2].textContent;
-          detail.depart.textContent = tr.dataset.depart || '';
-          detail.arrive.textContent = tr.dataset.arrive || '';
-          detail.price.textContent = tr.dataset.price ? `₩${Number(tr.dataset.price).toLocaleString()}` : tr.cells[4].textContent;
-
+          detail.route.textContent = `${tr.dataset.from} → ${tr.dataset.to}`;
+          detail.depart.textContent = tr.dataset.depart;
+          detail.arrive.textContent = tr.dataset.arrive;
+          detail.price.textContent = `₩${Number(tr.dataset.price).toLocaleString()}`;
           detailEmpty.style.display = 'none';
           detailInfo.style.display = '';
           detailCard.setAttribute('aria-hidden', 'false');
 
-          // store minimal selection in localStorage (optional)
-          try{ localStorage.setItem('selectedFlight', JSON.stringify({code: tr.dataset.code, airline: tr.dataset.airline, price: tr.dataset.price})); }catch(_){ }
+          Traivel.updateSection('flight', {
+            airline: tr.dataset.airline,
+            code: tr.dataset.code,
+            from: tr.dataset.from,
+            to: tr.dataset.to,
+            depart: tr.dataset.depart,
+            arrive: tr.dataset.arrive,
+            price: Number(tr.dataset.price)
+          });
         }
 
-        // confirm / clear buttons in detail panel
-        const confirmBtn = document.getElementById('confirmFlight');
-        const clearBtn = document.getElementById('clearFlight');
-        confirmBtn.addEventListener('click', ()=>{
-          alert('프론트엔드 시연: 선택된 항공편이 저장되었습니다. (백엔드 연동 필요)');
+        tbody.addEventListener('click', (e)=>{
+          const btn = e.target.closest('button.select-flight');
+          if(!btn) return;
+          const tr = btn.closest('tr');
+          selectFlight(tr);
         });
-        clearBtn.addEventListener('click', ()=>{
-          getRows().forEach(r => r.classList.remove('selected'));
+
+        document.getElementById('confirmFlight').addEventListener('click', ()=>{
+          if(!Traivel.getState().flight){
+            alert('항공편을 먼저 선택해 주세요.');
+            return;
+          }
+          alert('선택한 항공편이 저장되었습니다. 다음 단계로 이동하세요.');
+        });
+
+        document.getElementById('clearFlight').addEventListener('click', ()=>{
+          Traivel.updateSection('flight', null);
           detailEmpty.style.display = '';
           detailInfo.style.display = 'none';
           detailCard.setAttribute('aria-hidden', 'true');
-          try{ localStorage.removeItem('selectedFlight'); }catch(_){ }
+          tbody.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
         });
 
-        sortSel.addEventListener('change', applySearchAndSort);
-        btnSearch.addEventListener('click', applySearchAndSort);
-        q.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); applySearchAndSort(); }});
+        sortSel.addEventListener('change', apply);
+        btnSearch.addEventListener('click', apply);
+        q.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
 
-        // initial
-        applySearchAndSort();
+        apply();
 
-        // add select-flight class to existing buttons (in case rows are static in HTML)
-        function seedButtons(){
-          tbody.querySelectorAll('tr').forEach(tr=>{
-            const btn = tr.querySelector('button.btn.primary');
-            if(btn) btn.classList.add('select-flight');
-          });
+        const savedFlight = Traivel.getState().flight;
+        if(savedFlight){
+          const row = Array.from(tbody.querySelectorAll('tr')).find(r => r.dataset.code === savedFlight.code);
+          if(row) selectFlight(row);
         }
-        seedButtons();
-        attachRowButtons();
 
-        // restore selection from localStorage if any
-        try{
-          const sel = JSON.parse(localStorage.getItem('selectedFlight'));
-          if(sel && sel.code){
-            const row = getRows().find(r=>r.dataset.code === sel.code);
-            if(row) selectFlight(row);
+        nextBtn.addEventListener('click', (e)=>{
+          if(!Traivel.getState().flight){
+            e.preventDefault();
+            alert('항공편을 선택한 뒤 다음으로 이동해 주세요.');
           }
-        }catch(_){ }
-      })();
-
-      // store depart/return from URL to localStorage
-      (function(){
-        const p = new URLSearchParams(location.search);
-        const d = p.get('depart_date'); const r = p.get('return_date');
-        if(d) localStorage.setItem('flightDepartDate', d);
-        if(r) localStorage.setItem('flightReturnDate', r);
+        });
       })();
     </script>
   </body>

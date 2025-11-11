@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TRAIVEL - 홈</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="script.js" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -23,11 +24,11 @@
     <div class="row top">
       <div class="field">
         <label for="depAir">출발 공항</label>
-        <input id="depAir" placeholder="예) ICN (인천)" />
+        <input id="depAir" placeholder="예) ICN (인천)" list="airportList" autocomplete="off" />
       </div>
       <div class="field">
         <label for="arrAir">도착 공항</label>
-        <input id="arrAir" placeholder="예) NRT (나리타)" />
+        <input id="arrAir" placeholder="예) NRT (나리타)" list="airportList" autocomplete="off" />
       </div>
       <div class="field">
         <label for="pax">인원 수</label>
@@ -49,10 +50,12 @@
 
     <div class="actions">
       <button class="btn" id="btnReset" type="button">초기화</button>
-      <a class="btn primary" id="btnSearch" href="flights.html">검색</a>
+      <button class="btn primary" id="btnSearch" type="button">검색</button>
     </div>
   </div>
 </main>
+
+<datalist id="airportList"></datalist>
 
 <footer class="site-footer">
   <div class="footer-inner">
@@ -63,45 +66,65 @@
 
 <script>
 (function(){
+  if(!window.Traivel){
+    console.error('Traivel core script not loaded.');
+    return;
+  }
+
+  const depAir = document.getElementById('depAir');
+  const arrAir = document.getElementById('arrAir');
+  const pax = document.getElementById('pax');
   const dep = document.getElementById('departDate');
   const ret = document.getElementById('returnDate');
   const btn = document.getElementById('btnSearch');
   const reset = document.getElementById('btnReset');
+  const airportList = document.getElementById('airportList');
 
-  // 검색 버튼 클릭 시 flights로 날짜 전달 & localStorage 저장
-  function updateHref(){
-    const params = new URLSearchParams();
-    if(dep.value) params.set('depart_date', dep.value);
-    if(ret.value) params.set('return_date', ret.value);
-    btn.href = 'flights.html' + (params.toString() ? ('?' + params.toString()) : '');
+  // datalist for airports
+  airportList.innerHTML = Traivel.sample.airports
+    .map(a => `<option value="${a.code}">${a.name} (${a.city})</option>`)
+    .join('');
+
+  const state = Traivel.getState();
+  const saved = state.search;
+  if(saved){
+    depAir.value = saved.departAirport || '';
+    arrAir.value = saved.arrivalAirport || '';
+    pax.value = saved.pax || 1;
+    dep.value = saved.departDate || '';
+    ret.value = saved.returnDate || '';
   }
-  dep.addEventListener('change', ()=>{
-    localStorage.setItem('flightDepartDate', dep.value);
-    updateHref();
-  });
-  ret.addEventListener('change', ()=>{
-    localStorage.setItem('flightReturnDate', ret.value);
-    updateHref();
-  });
-  updateHref();
 
-  // 초기화
+  btn.addEventListener('click', ()=>{
+    const search = {
+      departAirport: depAir.value.trim().toUpperCase(),
+      arrivalAirport: arrAir.value.trim().toUpperCase(),
+      pax: Math.max(1, Number(pax.value) || 1),
+      departDate: dep.value,
+      returnDate: ret.value
+    };
+
+    Traivel.updateSection('search', search);
+    // 초기화된 선택 정보 제거
+    Traivel.updateSection('flight', null);
+    Traivel.updateSection('hotels', []);
+    Traivel.updateSection('activities', []);
+    Traivel.updateSection('attractions', []);
+    Traivel.updateSection('restaurants', []);
+    Traivel.updateSection('itinerary', { generatedAt: null, columns: [], htmlSnapshot: '' });
+
+    window.location.href = 'flights.html';
+  });
+
   reset.addEventListener('click', ()=>{
-    document.getElementById('depAir').value='';
-    document.getElementById('arrAir').value='';
-    document.getElementById('pax').value='1';
-    dep.value=''; ret.value='';
-    localStorage.removeItem('flightDepartDate');
-    localStorage.removeItem('flightReturnDate');
-    updateHref();
+    depAir.value='';
+    arrAir.value='';
+    pax.value='1';
+    dep.value='';
+    ret.value='';
+    Traivel.clear();
+    try{ localStorage.removeItem('itineraryPlanHTML'); }catch(_){ }
   });
-
-  // 기존 저장된 날짜가 있으면 표시
-  const savedD = localStorage.getItem('flightDepartDate');
-  const savedR = localStorage.getItem('flightReturnDate');
-  if(savedD) dep.value = savedD;
-  if(savedR) ret.value = savedR;
-  updateHref();
 })();
 </script>
 </body>

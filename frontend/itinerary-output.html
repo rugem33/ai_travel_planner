@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TRAIVEL - 일정 출력</title>
   <link rel="stylesheet" href="styles.css" />
+  <script defer src="script.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <style>
     
@@ -80,31 +81,85 @@
 
 <script>
 (function(){
-  // --- 생성 페이지 스냅샷을 그대로 body 위치에 표시 ---
   const headRow = document.getElementById('dateHeadRow');
   const body = document.getElementById('planBody');
 
-  function renderFromHTMLSnapshot(htmlStr){
-    const snap = document.createElement('div');
-    snap.innerHTML = htmlStr;
-    const heads = snap.querySelector('thead');
-    const tb = snap.querySelector('tbody');
-    if(heads && tb){
-      headRow.innerHTML = heads.innerHTML;
-      body.innerHTML = tb.innerHTML;
-    }else{
-      body.innerHTML = htmlStr;
-    }
+  function renderColumns(columns){
+    headRow.innerHTML = '';
+    body.innerHTML = '';
+    const tr = document.createElement('tr');
+    columns.forEach(col => {
+      const th = document.createElement('th');
+      th.textContent = col.date;
+      headRow.appendChild(th);
+
+      const td = document.createElement('td');
+      td.className = 'col';
+      col.items.forEach(item => {
+        if(item.type === 'transport'){
+          const div = document.createElement('div');
+          div.className = 'transport';
+          div.innerHTML = `<span class="mode">${item.mode}</span><span class="time">${item.minutes}분 이동</span>`;
+          td.appendChild(div);
+        }else{
+          const div = document.createElement('div');
+          div.className = 'item';
+          div.innerHTML = `
+            <div class="thumb" aria-hidden="true"></div>
+            <div class="meta">
+              <div class="cat">${item.category}</div>
+              <div class="name">${item.name}</div>
+              <div class="time">${item.time}</div>
+            </div>`;
+          td.appendChild(div);
+        }
+      });
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
   }
 
-  // 우선 로컬 스토리지의 스냅샷을 사용하고, 없으면 동일한 워크스페이스의
-  // `itinerary-create.html`을 fetch하여 그 안의 `<table class="plan">`를 추출해서 표시합니다.
-  (async function(){
-    const planHTML = localStorage.getItem('itineraryPlanHTML');
-    if(planHTML){
-      renderFromHTMLSnapshot(planHTML);
-      return;
+  function renderFromState(){
+    if(!window.Traivel) return false;
+    const state = Traivel.getState();
+    const cols = state.itinerary?.columns;
+    if(Array.isArray(cols) && cols.length){
+      renderColumns(cols);
+      return true;
     }
+    const snap = state.itinerary?.htmlSnapshot;
+    if(snap){
+      const tmp = document.createElement('div');
+      tmp.innerHTML = snap;
+      const head = tmp.querySelector('thead');
+      const tb = tmp.querySelector('tbody');
+      if(head && tb){
+        headRow.innerHTML = head.innerHTML;
+        body.innerHTML = tb.innerHTML;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function renderFromSnapshot(){
+    const planHTML = localStorage.getItem('itineraryPlanHTML');
+    if(!planHTML) return false;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = planHTML;
+    const head = tmp.querySelector('thead');
+    const tb = tmp.querySelector('tbody');
+    if(head && tb){
+      headRow.innerHTML = head.innerHTML;
+      body.innerHTML = tb.innerHTML;
+      return true;
+    }
+    return false;
+  }
+
+  (async function init(){
+    if(renderFromState()) return;
+    if(renderFromSnapshot()) return;
 
     try{
       const resp = await fetch('itinerary-create.html');
@@ -114,14 +169,17 @@
         const doc = parser.parseFromString(txt, 'text/html');
         const table = doc.querySelector('table.plan');
         if(table){
-          // table.outerHTML에는 thead/tbody가 포함되므로 기존 렌더러로 처리 가능
-          renderFromHTMLSnapshot(table.outerHTML);
-          return;
+          const head = table.querySelector('thead');
+          const tb = table.querySelector('tbody');
+          if(head && tb){
+            headRow.innerHTML = head.innerHTML;
+            body.innerHTML = tb.innerHTML;
+            return;
+          }
         }
       }
-    }catch(e){
-      // fetch 실패 시 폴백으로 아래 기본 메시지를 사용
-      console.warn('itinerary-output: failed to fetch itinerary-create.html', e);
+    }catch(err){
+      console.warn('itinerary-output: fallback fetch failed', err);
     }
 
     headRow.innerHTML = '<th>일정</th>';
