@@ -58,50 +58,60 @@
   </div>
 </footer>
 
-<a class="btn primary next-fab" href="attractions.html">다음</a>
+<a class="btn primary next-fab" id="activityNext" href="attractions.html">다음</a>
 
 <script>
 (function(){
-  const DOW = ['일','월','화','수','목','금','토'];
-  function parseDate(s){ const ok = /^\d{4}-\d{2}-\d{2}$/.test(s||''); if(!ok) return null; const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
-  function fmt(d){ const y=d.getFullYear(); const m=('0'+(d.getMonth()+1)).slice(-2); const da=('0'+d.getDate()).slice(-2); return y+'-'+m+'-'+da; }
-  function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
-
-  const depart = localStorage.getItem('flightDepartDate');
-  const ret = localStorage.getItem('flightReturnDate');
-  const tbody = document.getElementById('activityRows');
-
-  const sd = parseDate(depart);
-  const ed = parseDate(ret);
-
-  if(!sd || !ed || ed < sd){ buildRow(new Date()); }
-  else { for(let i=0, x=sd; x<=ed; i++, x=addDays(sd,i)) buildRow(x); }
-
-  function buildRow(d){ 
-    const tr = document.createElement('tr');
-    const dow = DOW[d.getDay()];
-    tr.innerHTML = 
-      '<td>'+fmt(d)+'</td>' +
-      '<td>'+dow+'</td>' +
-      '<td><div class="time-input">' +
-        '<input type="number" min="0" max="23" value="9" aria-label="시작 시(시)" /> :' +
-        '<input type="number" min="0" max="59" value="0" aria-label="시작 분(분)" />' +
-        '<div class="stepper"><button type="button" class="up">▲</button><button type="button" class="down">▼</button></div>' +
-      '</div></td>' +
-      '<td><div class="time-input">' +
-        '<input type="number" min="0" max="23" value="18" aria-label="종료 시(시)" /> :' +
-        '<input type="number" min="0" max="59" value="0" aria-label="종료 분(분)" />' +
-        '<div class="stepper"><button type="button" class="up">▲</button><button type="button" class="down">▼</button></div>' +
-      '</div></td>';
-    tbody.appendChild(tr);
+  if(!window.Traivel){
+    console.error('Traivel core script missing.');
+    return;
   }
 
-  tbody.addEventListener('click', (e)=>{ 
+  const DOW = ['일','월','화','수','목','금','토'];
+  const tbody = document.getElementById('activityRows');
+  const nextBtn = document.getElementById('activityNext');
+  const state = Traivel.getState();
+
+  const dates = Traivel.enumerateDates(state.search?.departDate, state.search?.returnDate);
+  if(!dates.length){
+    const today = new Date();
+    dates.push(Traivel.formatDate(today));
+  }
+
+  const savedActivities = new Map((state.activities || []).map(item => [item.date, item]));
+  const flight = state.flight;
+
+  dates.forEach((date, idx) => {
+    const tr = document.createElement('tr');
+    const dow = DOW[Traivel.parseDate(date).getDay()];
+    const saved = savedActivities.get(date);
+    const defaultStart = idx === 0 && flight?.arrive ? flight.arrive : '09:00';
+    const defaultEnd = idx === dates.length - 1 && flight?.depart ? flight.depart : '18:00';
+    const [startH, startM] = (saved?.start || defaultStart).split(':');
+    const [endH, endM] = (saved?.end || defaultEnd).split(':');
+
+    tr.innerHTML = `
+      <td>${date}</td>
+      <td>${dow}</td>
+      <td><div class="time-input">
+        <input type="number" min="0" max="23" value="${Number(startH)}" aria-label="시작 시(시)" /> :
+        <input type="number" min="0" max="59" value="${Number(startM)}" aria-label="시작 분(분)" />
+        <div class="stepper"><button type="button" class="up">▲</button><button type="button" class="down">▼</button></div>
+      </div></td>
+      <td><div class="time-input">
+        <input type="number" min="0" max="23" value="${Number(endH)}" aria-label="종료 시(시)" /> :
+        <input type="number" min="0" max="59" value="${Number(endM)}" aria-label="종료 분(분)" />
+        <div class="stepper"><button type="button" class="up">▲</button><button type="button" class="down">▼</button></div>
+      </div></td>`;
+    tbody.appendChild(tr);
+  });
+
+  tbody.addEventListener('click', (e)=>{
     const btn = e.target.closest('button'); if(!btn) return;
-    const wrap = btn.closest(' .time-input'); if(!wrap) return;
+    const wrap = btn.closest('.time-input'); if(!wrap) return;
     const inputs = wrap.querySelectorAll('input[type="number"]');
     const isUp = btn.classList.contains('up');
-    inputs.forEach((inp, idx)=>{ 
+    inputs.forEach((inp, idx)=>{
       const min = Number(inp.min), max = Number(inp.max);
       const step = (idx===0 ? 1 : 5);
       let v = Number(inp.value || 0) + (isUp ? step : -step);
@@ -109,6 +119,26 @@
       inp.value = v;
     });
   });
+
+  function collectActivities(){
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    return rows.map(tr => {
+      const date = tr.cells[0].textContent;
+      const startInputs = tr.cells[2].querySelectorAll('input');
+      const endInputs = tr.cells[3].querySelectorAll('input');
+      const start = `${String(startInputs[0].value).padStart(2,'0')}:${String(startInputs[1].value).padStart(2,'0')}`;
+      const end = `${String(endInputs[0].value).padStart(2,'0')}:${String(endInputs[1].value).padStart(2,'0')}`;
+      return { date, start, end };
+    });
+  }
+
+  function save(){
+    const activities = collectActivities();
+    Traivel.updateSection('activities', activities);
+  }
+
+  nextBtn.addEventListener('click', save);
+  tbody.addEventListener('change', save);
 })();
 </script>
 </body>
