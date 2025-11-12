@@ -92,7 +92,7 @@
     <a class="btn primary next-fab" id="hotelNext" href="activity-time.html">다음</a>
 
     <script>
-      (function(){
+      window.addEventListener('DOMContentLoaded', function(){
         if(!window.Traivel){
           console.error('Traivel core script missing.');
           return;
@@ -108,14 +108,49 @@
 
         const state = Traivel.getState();
         const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
+        let apiList = [];
 
-        function getBaseList(){
-          let list = Traivel.sample.hotels.slice();
-          if(targetCity){
-            const filtered = list.filter(h => h.city === targetCity);
-            if(filtered.length) list = filtered;
+        async function getBaseList(){
+          const arrivalAirport = String(state.search?.arrivalAirport || '').trim();
+          const checkInDate = state.search?.departDate || '';
+          const checkOutDate = state.search?.returnDate || '';
+          const guests = state.search?.pax || 1;
+          if(!arrivalAirport || !checkInDate || !checkOutDate){
+            return Traivel.sample.hotels.slice();
           }
-          return list;
+          try{
+            const params = new URLSearchParams({
+              mode: 'unified',
+              airportCode: arrivalAirport,
+              checkInDate,
+              checkOutDate,
+              guests: String(guests)
+            });
+            const res = await fetch(`/api/travel/hotels?${params.toString()}`, { headers: { Accept: 'application/json' } });
+            if(!res.ok) throw new Error(`HTTP ${res.status}`);
+            const payload = await res.json();
+            const items = Array.isArray(payload?.data) ? payload.data : [];
+            // 변환: 화면 렌더 포맷으로 매핑
+            const list = items.map(it => ({
+              id: it.hotelId || it.raw?.hotel?.hotelId || '',
+              name: it.name || '이름 미상',
+              area: it.city || targetCity || '',
+              city: it.city || targetCity || '',
+              checkin: it.checkInDate || '15:00',
+              checkout: it.checkOutDate || '11:00',
+              rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || 0),
+              price: Number(it.price) || 0
+            }));
+            apiList = list;
+            if(!list.length){
+              // fallback
+              return Traivel.sample.hotels.slice();
+            }
+            return list;
+          }catch(err){
+            console.warn('호텔 API 조회 실패, 샘플로 대체', err);
+            return Traivel.sample.hotels.slice();
+          }
         }
 
         function render(list){
@@ -141,19 +176,24 @@
           });
         }
 
-        function apply(){
+        async function apply(){
+          // 최초에만 API 조회
+          if(!apiList.length){
+            const base = await getBaseList();
+            apiList = base;
+          }
           const kw = (q.value || '').trim().toLowerCase();
           const mode = sortSel.value;
-          let list = getBaseList();
+          let list = apiList.slice();
 
           if(kw){
             list = list.filter(h => `${h.name} ${h.area} ${h.city}`.toLowerCase().includes(kw));
           }
 
           list.sort((a,b)=>{
-            if(mode === 'ratingDesc') return b.rating - a.rating;
-            if(mode === 'priceAsc') return a.price - b.price;
-            if(mode === 'priceDesc') return b.price - a.price;
+            if(mode === 'ratingDesc') return (b.rating||0) - (a.rating||0);
+            if(mode === 'priceAsc') return (a.price||0) - (b.price||0);
+            if(mode === 'priceDesc') return (b.price||0) - (a.price||0);
             return 0;
           });
 
@@ -206,7 +246,7 @@
         btnSearch.addEventListener('click', apply);
         q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
 
-        apply();
+  apply();
         syncSelected();
 
         nextBtn.addEventListener('click', (e)=>{
@@ -215,7 +255,7 @@
             alert('숙소를 최소 1개 이상 선택해 주세요.');
           }
         });
-      })();
+      });
     </script>
   </body>
 </html>

@@ -70,21 +70,39 @@
             </table>
           </div>
 
-          <!-- 우측: 선택한 항공편 정보 패널 -->
+          <!-- 우측: 출발/복귀 항공편 고정 패널 -->
           <aside class="detail-card" id="flightDetail" aria-hidden="true">
             <div class="detail-inner">
-              <h2 class="h2">선택한 항공편</h2>
-              <div class="empty">아직 항공편을 선택하지 않았습니다.</div>
-              <div class="info" style="display:none">
-                <p><strong class="airline"></strong> <span class="code muted"></span></p>
-                <p class="route"></p>
-                <p>출발: <span class="depart"></span></p>
-                <p>도착: <span class="arrive"></span></p>
-                <p>가격: <strong class="price"></strong></p>
-                <div class="actions">
-                  <button class="btn primary" id="confirmFlight">이 항공편 선택</button>
-                  <button class="btn" id="clearFlight">지우기</button>
-                </div>
+              <h2 class="h2" id="stepTitle">출발편 선택</h2>
+              <div class="stack" style="gap:12px">
+                <section class="boxed" id="outboundBox">
+                  <h3 class="h3" style="margin:0 0 6px">출발 항공편</h3>
+                  <div class="empty">미선택</div>
+                  <div class="info" style="display:none">
+                    <p><strong class="airline"></strong> <span class="code muted"></span></p>
+                    <p class="route"></p>
+                    <p>출발: <span class="depart"></span></p>
+                    <p>도착: <span class="arrive"></span></p>
+                    <p>가격: <strong class="price"></strong></p>
+                    <div class="actions">
+                      <button class="btn" data-clear="outbound">지우기</button>
+                    </div>
+                  </div>
+                </section>
+                <section class="boxed" id="inboundBox">
+                  <h3 class="h3" style="margin:0 0 6px">복귀 항공편</h3>
+                  <div class="empty">미선택</div>
+                  <div class="info" style="display:none">
+                    <p><strong class="airline"></strong> <span class="code muted"></span></p>
+                    <p class="route"></p>
+                    <p>출발: <span class="depart"></span></p>
+                    <p>도착: <span class="arrive"></span></p>
+                    <p>가격: <strong class="price"></strong></p>
+                    <div class="actions">
+                      <button class="btn" data-clear="inbound">지우기</button>
+                    </div>
+                  </div>
+                </section>
               </div>
             </div>
           </aside>
@@ -116,16 +134,30 @@
         const nextBtn = document.getElementById('goNext');
 
         const detailCard = document.getElementById('flightDetail');
-        const detailEmpty = detailCard.querySelector('.empty');
-        const detailInfo = detailCard.querySelector('.info');
-        const detail = {
-          airline: detailCard.querySelector('.airline'),
-          code: detailCard.querySelector('.code'),
-          route: detailCard.querySelector('.route'),
-          depart: detailCard.querySelector('.depart'),
-          arrive: detailCard.querySelector('.arrive'),
-          price: detailCard.querySelector('.price')
+        const stepTitle = document.getElementById('stepTitle');
+        const outboundBox = document.getElementById('outboundBox');
+        const inboundBox = document.getElementById('inboundBox');
+        const outbound = {
+          empty: outboundBox.querySelector('.empty'),
+          info: outboundBox.querySelector('.info'),
+          airline: outboundBox.querySelector('.airline'),
+          code: outboundBox.querySelector('.code'),
+          route: outboundBox.querySelector('.route'),
+          depart: outboundBox.querySelector('.depart'),
+          arrive: outboundBox.querySelector('.arrive'),
+          price: outboundBox.querySelector('.price')
         };
+        const inbound = {
+          empty: inboundBox.querySelector('.empty'),
+          info: inboundBox.querySelector('.info'),
+          airline: inboundBox.querySelector('.airline'),
+          code: inboundBox.querySelector('.code'),
+          route: inboundBox.querySelector('.route'),
+          depart: inboundBox.querySelector('.depart'),
+          arrive: inboundBox.querySelector('.arrive'),
+          price: inboundBox.querySelector('.price')
+        };
+        let step = 'outbound'; // 'outbound' | 'inbound'
 
         // 상태 기반으로 API에서 실제 항공권을 가져옵니다.
   let flights = [];
@@ -213,21 +245,8 @@
           render(list);
         }
 
-        function selectFlight(tr){
-          tbody.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
-          if(!tr) return;
-          tr.classList.add('selected');
-          detail.airline.textContent = tr.dataset.airline;
-          detail.code.textContent = tr.dataset.code ? `(${tr.dataset.code})` : '';
-          detail.route.textContent = `${tr.dataset.from} → ${tr.dataset.to}`;
-          detail.depart.textContent = tr.dataset.depart;
-          detail.arrive.textContent = tr.dataset.arrive;
-          detail.price.textContent = `₩${Number(tr.dataset.price).toLocaleString()}`;
-          detailEmpty.style.display = 'none';
-          detailInfo.style.display = '';
-          detailCard.setAttribute('aria-hidden', 'false');
-
-          Traivel.updateSection('flight', {
+        function saveFlightToState(kind, tr){
+          const data = {
             airline: tr.dataset.airline,
             code: tr.dataset.code,
             from: tr.dataset.from,
@@ -235,7 +254,47 @@
             depart: tr.dataset.depart,
             arrive: tr.dataset.arrive,
             price: Number(tr.dataset.price)
-          });
+          };
+          const current = Traivel.getState().flight;
+          const next = (current && typeof current === 'object') ? current : {};
+          next[kind] = data;
+          Traivel.updateSection('flight', next);
+          return data;
+        }
+
+        function fillBox(box, data){
+          if(!data){
+            box.empty.style.display = '';
+            box.info.style.display = 'none';
+            return;
+          }
+          box.airline.textContent = data.airline;
+          box.code.textContent = data.code ? `(${data.code})` : '';
+          box.route.textContent = `${data.from} → ${data.to}`;
+          box.depart.textContent = data.depart;
+          box.arrive.textContent = data.arrive;
+          box.price.textContent = `₩${Number(data.price).toLocaleString()}`;
+          box.empty.style.display = 'none';
+          box.info.style.display = '';
+        }
+
+        function selectFlight(tr){
+          tbody.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+          if(!tr) return;
+          tr.classList.add('selected');
+          detailCard.setAttribute('aria-hidden', 'false');
+
+          if(step === 'outbound'){
+            const data = saveFlightToState('outbound', tr);
+            fillBox(outbound, data);
+            // 다음 단계: 복귀편 검색으로 전환
+            step = 'inbound';
+            stepTitle.textContent = '복귀편 선택';
+            fetchFlightsFromAPI();
+          } else {
+            const data = saveFlightToState('inbound', tr);
+            fillBox(inbound, data);
+          }
         }
 
         tbody.addEventListener('click', (e)=>{
@@ -245,20 +304,20 @@
           selectFlight(tr);
         });
 
-        document.getElementById('confirmFlight').addEventListener('click', ()=>{
-          if(!Traivel.getState().flight){
-            alert('항공편을 먼저 선택해 주세요.');
-            return;
-          }
-          alert('선택한 항공편이 저장되었습니다. 다음 단계로 이동하세요.');
-        });
-
-        document.getElementById('clearFlight').addEventListener('click', ()=>{
-          Traivel.updateSection('flight', null);
-          detailEmpty.style.display = '';
-          detailInfo.style.display = 'none';
-          detailCard.setAttribute('aria-hidden', 'true');
-          tbody.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+        // 지우기 버튼(출발/복귀)
+        detailCard.addEventListener('click', (e)=>{
+          const btn = e.target.closest('button[data-clear]');
+          if(!btn) return;
+          const kind = btn.getAttribute('data-clear');
+          const current = Traivel.getState().flight;
+          const next = (current && typeof current === 'object') ? current : {};
+          next[kind] = null;
+          Traivel.updateSection('flight', next);
+          fillBox(kind === 'outbound' ? outbound : inbound, null);
+          // 해당 단계로 다시 검색 전환
+          step = kind;
+          stepTitle.textContent = (kind === 'outbound') ? '출발편 선택' : '복귀편 선택';
+          fetchFlightsFromAPI();
         });
 
         sortSel.addEventListener('change', apply);
@@ -268,11 +327,17 @@
 
         // Amadeus Flight Offers를 검색해서 flights 배열을 채우고 렌더링합니다.
         async function fetchFlightsFromAPI(){
+          const origin = (step === 'outbound')
+            ? (state.search?.departAirport || '').toUpperCase()
+            : (state.search?.arrivalAirport || '').toUpperCase();
+          const destination = (step === 'outbound')
+            ? (state.search?.arrivalAirport || '').toUpperCase()
+            : (state.search?.departAirport || '').toUpperCase();
+          const date = (step === 'outbound') ? (state.search?.departDate || '') : (state.search?.returnDate || '');
           const params = new URLSearchParams({
-            origin: (state.search?.departAirport || '').toUpperCase(),
-            destination: (state.search?.arrivalAirport || '').toUpperCase(),
-            departureDate: state.search?.departDate || '',
-            returnDate: state.search?.returnDate || '',
+            origin,
+            destination,
+            departureDate: date,
             adults: String(Math.max(1, Number(state.search?.pax) || 1)),
             nonStop: 'true'
           });
@@ -357,19 +422,18 @@
 
         (async ()=>{
           await Promise.all([loadAirportsMap(), loadAirlinesKo()]);
+          // 저장된 선택 복원
+          const saved = Traivel.getState().flight;
+          if(saved?.outbound){ fillBox(outbound, saved.outbound); step = 'inbound'; stepTitle.textContent = '복귀편 선택'; }
+          if(saved?.inbound){ fillBox(inbound, saved.inbound); }
           await fetchFlightsFromAPI();
         })();
 
-        const savedFlight = Traivel.getState().flight;
-        if(savedFlight){
-          const row = Array.from(tbody.querySelectorAll('tr')).find(r => r.dataset.code === savedFlight.code);
-          if(row) selectFlight(row);
-        }
-
         nextBtn.addEventListener('click', (e)=>{
-          if(!Traivel.getState().flight){
+          const f = Traivel.getState().flight || {};
+          if(!f.outbound || !f.inbound){
             e.preventDefault();
-            alert('항공편을 선택한 뒤 다음으로 이동해 주세요.');
+            alert('출발/복귀 항공편을 모두 선택해 주세요.');
           }
         });
       });

@@ -20,7 +20,7 @@
         departDate: '',
         returnDate: ''
       },
-      flight: null,
+      flight: { outbound: null, inbound: null },
       hotels: [],
       activities: [],
       attractions: [],
@@ -91,7 +91,7 @@
       departDate: '',
       returnDate: ''
     },
-    flight: null,
+    flight: { outbound: null, inbound: null },
     hotels: [],
     activities: [],
     attractions: [],

@@ -61,7 +61,7 @@
 <a class="btn primary next-fab" id="activityNext" href="attractions.html">다음</a>
 
 <script>
-(function(){
+window.addEventListener('DOMContentLoaded', function(){
   if(!window.Traivel){
     console.error('Traivel core script missing.');
     return;
@@ -79,14 +79,16 @@
   }
 
   const savedActivities = new Map((state.activities || []).map(item => [item.date, item]));
-  const flight = state.flight;
+  const flight = state.flight || null;
+  const outbound = flight && typeof flight === 'object' ? flight.outbound || null : null;
+  const inbound = flight && typeof flight === 'object' ? flight.inbound || null : null;
 
   dates.forEach((date, idx) => {
     const tr = document.createElement('tr');
     const dow = DOW[Traivel.parseDate(date).getDay()];
     const saved = savedActivities.get(date);
-    const defaultStart = idx === 0 && flight?.arrive ? flight.arrive : '09:00';
-    const defaultEnd = idx === dates.length - 1 && flight?.depart ? flight.depart : '18:00';
+  const defaultStart = idx === 0 && outbound?.arrive ? outbound.arrive : '09:00';
+  const defaultEnd = idx === dates.length - 1 && inbound?.depart ? inbound.depart : '18:00';
     const [startH, startM] = (saved?.start || defaultStart).split(':');
     const [endH, endM] = (saved?.end || defaultEnd).split(':');
 
@@ -139,7 +141,7 @@
 
   nextBtn.addEventListener('click', save);
   tbody.addEventListener('change', save);
-})();
+});
 </script>
 </body>
 </html>

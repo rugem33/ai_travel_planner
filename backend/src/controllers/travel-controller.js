@@ -1,4 +1,4 @@
-import { fetchFlights, fetchHotels, searchAirports } from '../services/amadeus/index.js'
+import { fetchFlights, fetchHotels, searchAirports, unifiedHotelSearch } from '../services/amadeus/index.js'
 import { fetchAttractions, fetchRestaurants } from '../services/google/places.js'
 import { buildItinerary } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
@@ -16,7 +16,20 @@ export async function getFlights (req, res, next) {
 
 export async function getHotels (req, res, next) {
   try {
-    const { cityCode, checkInDate, checkOutDate, guests = 1 } = req.query
+    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'city' } = req.query
+
+    // mode = 'city' (기존) / 'unified' (공항 코드 -> 도시 -> 호텔 목록 + 오퍼 매핑)
+    if (mode === 'unified' && airportCode) {
+      const list = await unifiedHotelSearch({
+        airportCode,
+        checkInDate,
+        checkOutDate,
+        adults: Number(guests) || 1,
+        limit: 60
+      })
+      return res.json({ data: list })
+    }
+
     const hotels = await fetchHotels({ cityCode, checkInDate, checkOutDate, guests })
     res.json({ data: hotels })
   } catch (error) {

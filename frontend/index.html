@@ -176,7 +176,7 @@ window.addEventListener('DOMContentLoaded', function(){
 
     Traivel.updateSection('search', search);
     // 초기화된 선택 정보 제거
-    Traivel.updateSection('flight', null);
+  Traivel.updateSection('flight', { outbound: null, inbound: null });
     Traivel.updateSection('hotels', []);
     Traivel.updateSection('activities', []);
     Traivel.updateSection('attractions', []);
