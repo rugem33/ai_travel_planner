@@ -226,3 +226,71 @@ export async function unifiedHotelSearch ({ airportCode, checkInDate, checkOutDa
     }
   })
 }
+
+/**
+ * 좌표를 이용해 근처 공항을 찾은 뒤 통합 호텔 검색 실행
+ * Amadeus Airports by Geolocation API 사용
+ * @param {Object} params
+ * @param {number} params.lat
+ * @param {number} params.lng
+ * @param {string} params.checkInDate
+ * @param {string} params.checkOutDate
+ * @param {number} [params.adults=1]
+ * @param {number} [params.limit=50]
+ * @param {number} [params.radiusKm=50] - 공항 탐색 반경 (킬로미터)
+ */
+export async function unifiedHotelSearchByCoords ({ lat, lng, checkInDate, checkOutDate, adults = 1, limit = 50, radiusKm = 50 }) {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return []
+  const token = await getAccessToken()
+  let airportCode = null
+  try {
+    const res = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations/airports`, {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        latitude: lat,
+        longitude: lng,
+        radius: radiusKm,
+        'page[limit]': 5
+      }
+    })
+    const list = Array.isArray(res.data?.data) ? res.data.data : []
+    // 가장 가까운(첫번째) 공항 선택
+    const first = list[0]
+    airportCode = first?.iataCode || null
+  } catch (err) {
+    console.warn('unifiedHotelSearchByCoords airport lookup failed', err?.message)
+    return []
+  }
+  if (!airportCode) return []
+  return unifiedHotelSearch({ airportCode, checkInDate, checkOutDate, adults, limit })
+}
+
+/**
+ * 공항 코드로 좌표 조회 (키워드 검색 후 매칭)
+ * @param {string} airportCode
+ * @returns {Promise<{code:string|null, latitude:number|null, longitude:number|null}>}
+ */
+export async function getAirportCoordinates (airportCode) {
+  if (!airportCode) return { code: null, latitude: null, longitude: null }
+  const token = await getAccessToken()
+  try {
+    const res = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations`, {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        subType: 'AIRPORT',
+        keyword: airportCode,
+        'page[limit]': 5
+      }
+    })
+    const list = Array.isArray(res.data?.data) ? res.data.data : []
+    const match = list.find(item => String(item.iataCode).toUpperCase() === String(airportCode).toUpperCase()) || list[0]
+    return {
+      code: match?.iataCode || null,
+      latitude: match?.geoCode?.latitude ?? null,
+      longitude: match?.geoCode?.longitude ?? null
+    }
+  } catch (err) {
+    console.warn('getAirportCoordinates failed', err?.message)
+    return { code: null, latitude: null, longitude: null }
+  }
+}

@@ -189,12 +189,12 @@
         <a class="btn primary next-fab" id="attrNext" href="restaurants.html">
         다음
         </a>
-        <script>
-        (function(){
-        if(!window.Traivel){
-                console.error('Traivel core script missing.');
-                return;
-        }
+	<script>
+	window.addEventListener('DOMContentLoaded', function(){
+	if(!window.Traivel){
+		console.error('Traivel core script missing.');
+		return;
+	}
 
         const q = document.getElementById('q');
         const btnSearch = document.getElementById('btnSearch');
@@ -210,17 +210,71 @@
         const empty = document.getElementById('attrEmpty');
         const nextBtn = document.getElementById('attrNext');
 
-        const state = Traivel.getState();
-        const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
+			const state = Traivel.getState();
+			const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
+			let arrivalLat = state.search?.arrivalLat ?? null;
+			let arrivalLng = state.search?.arrivalLng ?? null;
 
-        function baseList(){
-                let list = Traivel.sample.attractions.slice();
-                if(targetCity){
-                        const filtered = list.filter(item => item.city === targetCity);
-                        if(filtered.length) list = filtered;
-                }
-                return list;
-        }
+			// 좌표 없으면 공항 코드로 조회하여 보관
+			async function ensureArrivalCoords(){
+				if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
+				const code = String(state.search?.arrivalAirport || '').trim();
+				if(!code) return;
+				try{
+					const res = await fetch(`/api/travel/airport-location?code=${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } });
+					if(!res.ok) throw new Error(`HTTP ${res.status}`);
+					const payload = await res.json();
+					const info = payload?.data;
+					if(info && typeof info.latitude === 'number' && typeof info.longitude === 'number'){
+						arrivalLat = info.latitude; arrivalLng = info.longitude;
+						const s = Traivel.getState();
+						s.search = s.search || {};
+						s.search.arrivalLat = arrivalLat;
+						s.search.arrivalLng = arrivalLng;
+						Traivel.setState(s);
+					}
+				}catch(err){
+					console.warn('공항 좌표 조회 실패', err.message);
+				}
+			}
+
+		async function baseList(){
+			const kwCity = targetCity || '';
+			await ensureArrivalCoords();
+			if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number'){
+				try{
+					const params = new URLSearchParams({
+						location: `${arrivalLat},${arrivalLng}`,
+						radius: '5000'
+					});
+					if(kwCity) params.set('keyword', kwCity);
+					const res = await fetch(`/api/travel/attractions?${params.toString()}`, { headers: { Accept: 'application/json' } });
+					if(!res.ok) throw new Error(`HTTP ${res.status}`);
+					const payload = await res.json();
+					const results = Array.isArray(payload?.data?.results) ? payload.data.results : [];
+							console.info('[Attractions] Google Places 사용, 요청:', params.toString(), '결과 수:', results.length);
+					if(!results.length) throw new Error('empty');
+					// Google Places -> 화면 포맷 매핑
+					const mapped = results.map(r => ({
+						name: r.name || '이름 미상',
+						area: r.vicinity || r.plus_code?.compound_code?.split(' ').slice(1).join(' ') || (kwCity || ''),
+						category: (r.types && r.types[0]) ? r.types[0] : '관광지',
+						popular: typeof r.user_ratings_total === 'number' ? r.user_ratings_total : 0,
+						smoking: ''
+					}));
+					return mapped;
+				}catch(err){
+					console.warn('관광지 API 조회 실패, 샘플로 대체', err.message);
+				}
+			}
+			// fallback: 샘플
+			let list = Traivel.sample.attractions.slice();
+			if(targetCity){
+				const filtered = list.filter(item => item.city === targetCity);
+				if(filtered.length) list = filtered;
+			}
+			return list;
+		}
 
         function render(list){
                 tbody.innerHTML = '';
@@ -241,9 +295,9 @@
                 });
         }
 
-        function apply(){
-                const kw = (q.value||'').trim().toLowerCase();
-                let list = baseList();
+	async function apply(){
+		const kw = (q.value||'').trim().toLowerCase();
+		let list = await baseList();
                 if(kw){
                         list = list.filter(item => `${item.name} ${item.area} ${item.category}`.toLowerCase().includes(kw));
                 }
@@ -322,16 +376,16 @@
                 }
         });
 
-        apply();
+	apply();
         syncSelected();
 
-        nextBtn.addEventListener('click', (e)=>{
+	nextBtn.addEventListener('click', (e)=>{
                 if(!(Traivel.getState().attractions || []).length){
                         e.preventDefault();
                         alert('관광지를 최소 1개 이상 선택해 주세요.');
                 }
         });
-})();
+});
         </script>
 </body>
 </html>

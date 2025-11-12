@@ -35,8 +35,6 @@
       <section>
         <h1 class="h1">숙소 검색</h1>
         <!-- 검색(좌측) + 검색 버튼(중간) + 정렬(우측) -->
-
-        <!-- 중앙 목록: 테이블(API 연동 대비) -->
         <div class="table-head">
           <form class="toolbar-grid" id="searchForm" onsubmit="return false;" role="search">
             <input id="q" placeholder="숙소명, 지역, 키워드 검색" type="search" />
@@ -109,6 +107,32 @@
         const state = Traivel.getState();
         const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
         let apiList = [];
+        let arrivalLat = null;
+        let arrivalLng = null;
+
+        // 공항 좌표 비동기 조회 (백엔드 확장 엔드포인트 이용)
+        (async () => {
+          const code = String(state.search?.arrivalAirport || '').trim();
+          if(!code) return;
+          try {
+            const res = await fetch(`/api/travel/airport-location?code=${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } });
+            if(!res.ok) throw new Error(`HTTP ${res.status}`);
+            const payload = await res.json();
+            const info = payload?.data;
+            if(info && typeof info.latitude === 'number' && typeof info.longitude === 'number') {
+              arrivalLat = info.latitude;
+              arrivalLng = info.longitude;
+              // 상태에도 저장 (다른 페이지 재사용 용도)
+              const s = Traivel.getState();
+              s.search = s.search || {};
+              s.search.arrivalLat = arrivalLat;
+              s.search.arrivalLng = arrivalLng;
+              Traivel.setState(s);
+            }
+          } catch(err){
+            console.warn('공항 좌표 조회 실패', err.message);
+          }
+        })();
 
         async function getBaseList(){
           const arrivalAirport = String(state.search?.arrivalAirport || '').trim();
@@ -126,6 +150,11 @@
               checkOutDate,
               guests: String(guests)
             });
+            // 좌표가 준비되었으면 lat/lng 우선 전달 (백엔드가 좌표 기반 처리)
+            if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') {
+              params.set('lat', String(arrivalLat));
+              params.set('lng', String(arrivalLng));
+            }
             const res = await fetch(`/api/travel/hotels?${params.toString()}`, { headers: { Accept: 'application/json' } });
             if(!res.ok) throw new Error(`HTTP ${res.status}`);
             const payload = await res.json();
@@ -155,6 +184,12 @@
 
         function render(list){
           tbody.innerHTML = '';
+          if(!list.length){
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td colspan="7" class="muted" style="text-align:center">검색 결과가 없습니다. 검색어를 바꾸거나 날짜를 확인해 주세요.</td>`;
+            tbody.appendChild(tr);
+            return;
+          }
           list.forEach(hotel => {
             const tr = document.createElement('tr');
             tr.dataset.name = hotel.name;
@@ -214,7 +249,7 @@
             `;
             selectedList.appendChild(li);
           });
-          empty.style.display = selected.length ? 'none' : '';
+          if(empty){ empty.style.display = selected.length ? 'none' : ''; }
         }
 
         tbody.addEventListener('click', (e)=>{

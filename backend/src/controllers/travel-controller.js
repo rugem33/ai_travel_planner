@@ -1,4 +1,4 @@
-import { fetchFlights, fetchHotels, searchAirports, unifiedHotelSearch } from '../services/amadeus/index.js'
+import { fetchFlights, fetchHotels, searchAirports, unifiedHotelSearch, unifiedHotelSearchByCoords, getAirportCoordinates } from '../services/amadeus/index.js'
 import { fetchAttractions, fetchRestaurants } from '../services/google/places.js'
 import { buildItinerary } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
@@ -16,18 +16,34 @@ export async function getFlights (req, res, next) {
 
 export async function getHotels (req, res, next) {
   try {
-    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'city' } = req.query
+    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'city', lat, lng } = req.query
 
     // mode = 'city' (기존) / 'unified' (공항 코드 -> 도시 -> 호텔 목록 + 오퍼 매핑)
-    if (mode === 'unified' && airportCode) {
-      const list = await unifiedHotelSearch({
-        airportCode,
-        checkInDate,
-        checkOutDate,
-        adults: Number(guests) || 1,
-        limit: 60
-      })
-      return res.json({ data: list })
+    if (mode === 'unified') {
+      const adults = Number(guests) || 1
+      // 좌표가 있으면 좌표 기반 처리 우선
+      if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+        const list = await unifiedHotelSearchByCoords({
+          lat: Number(lat),
+          lng: Number(lng),
+          checkInDate,
+          checkOutDate,
+          adults,
+          limit: 60
+        })
+        return res.json({ data: list })
+      }
+      // 좌표 없으면 공항 코드 사용
+      if (airportCode) {
+        const list = await unifiedHotelSearch({
+          airportCode,
+          checkInDate,
+          checkOutDate,
+          adults,
+          limit: 60
+        })
+        return res.json({ data: list })
+      }
     }
 
     const hotels = await fetchHotels({ cityCode, checkInDate, checkOutDate, guests })
@@ -107,6 +123,17 @@ export async function getAirports (req, res, next) {
     }
 
     res.json({ data: list })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function getAirportLocation (req, res, next) {
+  try {
+    const code = String(req.query.code || '').trim().toUpperCase()
+    if (!code) return res.json({ data: null })
+    const info = await getAirportCoordinates(code)
+    res.json({ data: info })
   } catch (error) {
     next(error)
   }

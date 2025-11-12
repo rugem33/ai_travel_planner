@@ -183,7 +183,7 @@
         다음
         </a>
         <script>
-        (function(){
+        window.addEventListener('DOMContentLoaded', function(){
         if(!window.Traivel){
         console.error('Traivel core script missing.');
         return;
@@ -337,7 +337,7 @@
                         alert('식당을 최소 1개 이상 선택해 주세요.');
                 }
         });
-        })();
+        });
         </script>
 </body>
 </html>
