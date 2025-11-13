@@ -18,7 +18,9 @@
         arrivalAirport: '',
         pax: 1,
         departDate: '',
-        returnDate: ''
+        returnDate: '',
+        arrivalLat: null,
+        arrivalLng: null
       },
       flight: { outbound: null, inbound: null },
       hotels: [],
@@ -89,7 +91,9 @@
       arrivalAirport: '',
       pax: 1,
       departDate: '',
-      returnDate: ''
+      returnDate: '',
+      arrivalLat: null,
+      arrivalLng: null
     },
     flight: { outbound: null, inbound: null },
     hotels: [],

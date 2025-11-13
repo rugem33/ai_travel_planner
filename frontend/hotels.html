@@ -105,34 +105,59 @@
         const nextBtn = document.getElementById('hotelNext');
 
         const state = Traivel.getState();
-        const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
+        const savedSearch = state.search || {};
+        const targetCity = Traivel.findCityByAirport(savedSearch.arrivalAirport) || '';
         let apiList = [];
-        let arrivalLat = null;
-        let arrivalLng = null;
+        let hasFetchedHotels = false;
+        let hotelsPromise = null;
+        let arrivalLat = Number.isFinite(savedSearch.arrivalLat) ? savedSearch.arrivalLat : null;
+        let arrivalLng = Number.isFinite(savedSearch.arrivalLng) ? savedSearch.arrivalLng : null;
+        let coordsPromise = null;
 
-        // 공항 좌표 비동기 조회 (백엔드 확장 엔드포인트 이용)
-        (async () => {
-          const code = String(state.search?.arrivalAirport || '').trim();
+        function showMessage(message){
+          tbody.innerHTML = '';
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 7;
+          td.className = 'muted';
+          td.style.textAlign = 'center';
+          td.textContent = message;
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+        }
+
+        async function ensureArrivalCoords(){
+          if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
+          const code = String(savedSearch.arrivalAirport || '').trim();
           if(!code) return;
-          try {
-            const res = await fetch(`/api/travel/airport-location?code=${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } });
-            if(!res.ok) throw new Error(`HTTP ${res.status}`);
-            const payload = await res.json();
-            const info = payload?.data;
-            if(info && typeof info.latitude === 'number' && typeof info.longitude === 'number') {
-              arrivalLat = info.latitude;
-              arrivalLng = info.longitude;
-              // 상태에도 저장 (다른 페이지 재사용 용도)
-              const s = Traivel.getState();
-              s.search = s.search || {};
-              s.search.arrivalLat = arrivalLat;
-              s.search.arrivalLng = arrivalLng;
-              Traivel.setState(s);
-            }
-          } catch(err){
-            console.warn('공항 좌표 조회 실패', err.message);
+          if(coordsPromise){
+            await coordsPromise;
+            return;
           }
-        })();
+          coordsPromise = (async () => {
+            try {
+              const res = await fetch(`/api/travel/airport-location?code=${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } });
+              if(!res.ok) return;
+              const payload = await res.json();
+              const info = payload?.data;
+              if(info && typeof info.latitude === 'number' && typeof info.longitude === 'number'){
+                arrivalLat = info.latitude;
+                arrivalLng = info.longitude;
+                const latest = Traivel.getState();
+                const nextSearch = Object.assign({}, latest.search || {}, {
+                  arrivalLat,
+                  arrivalLng
+                });
+                Traivel.updateSection('search', nextSearch);
+              }
+            } catch(err){
+              console.warn('공항 좌표 조회 실패', err.message);
+            } finally {
+              coordsPromise = null;
+            }
+          })();
+          await coordsPromise;
+        }
 
         async function ensureRate(fromCurrency, toCurrency = 'KRW'){
           const base = String(fromCurrency || 'USD').toUpperCase();
@@ -145,10 +170,12 @@
             if(res.ok){
               const payload = await res.json();
               const r = Number(payload?.data?.rate);
-              if(!isNaN(r) && r>0){ window.__FX_RATES__[key] = r; return r; }
+              if(!isNaN(r) && r > 0){
+                window.__FX_RATES__[key] = r;
+                return r;
+              }
             }
           }catch(_){ }
-          // fallback 대략값
           window.__FX_RATES__[key] = 1300;
           return window.__FX_RATES__[key];
         }
@@ -164,13 +191,14 @@
         }
 
         async function getBaseList(){
-          const arrivalAirport = String(state.search?.arrivalAirport || '').trim();
-          const checkInDate = state.search?.departDate || '';
-          const checkOutDate = state.search?.returnDate || '';
-          const guests = state.search?.pax || 1;
+          const arrivalAirport = String(savedSearch.arrivalAirport || '').trim();
+          const checkInDate = savedSearch.departDate || '';
+          const checkOutDate = savedSearch.returnDate || '';
+          const guests = savedSearch.pax || 1;
           if(!arrivalAirport || !checkInDate || !checkOutDate){
             return [];
           }
+          await ensureArrivalCoords();
           try{
             const params = new URLSearchParams({
               mode: 'unified',
@@ -179,7 +207,7 @@
               checkOutDate,
               guests: String(guests)
             });
-            if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') {
+            if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number'){
               params.set('lat', String(arrivalLat));
               params.set('lng', String(arrivalLng));
             }
@@ -188,13 +216,12 @@
             const payload = await res.json();
             const items = Array.isArray(payload?.data) ? payload.data : [];
             const nights = diffNights(checkInDate, checkOutDate);
-            // 통화 변환 및 1박 평균가 계산
             const list = [];
             for(const it of items){
               const total = Number(it.price) || 0;
-              const cur = String(it.currency || 'USD').toUpperCase();
-              const rate = await ensureRate(cur, 'KRW');
-              const totalKrw = Math.round(total * (isNaN(rate)?1:rate));
+              const currency = String(it.currency || 'USD').toUpperCase();
+              const rate = await ensureRate(currency, 'KRW');
+              const totalKrw = Math.round(total * (isNaN(rate) ? 1 : rate));
               const perNight = Math.max(0, Math.round(totalKrw / Math.max(1, nights)));
               list.push({
                 id: it.hotelId || it.raw?.hotel?.hotelId || '',
@@ -203,55 +230,126 @@
                 city: it.city || targetCity || '',
                 checkin: checkInDate,
                 checkout: checkOutDate,
-                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || 0),
+                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || null),
                 price: perNight,
-                currency: cur,
+                currency,
                 originalTotal: total,
                 nights
               });
             }
-            apiList = list;
             return list;
           }catch(err){
             console.warn('호텔 API 조회 실패', err);
-            return [];
+            throw err;
           }
+        }
+
+        async function loadHotelsIfNeeded(force = false){
+          if(force){
+            apiList = [];
+            hasFetchedHotels = false;
+          }
+          if(hasFetchedHotels) return apiList;
+          if(hotelsPromise) return hotelsPromise;
+          hotelsPromise = (async () => {
+            try{
+              const list = await getBaseList();
+              apiList = list;
+              hasFetchedHotels = true;
+              return list;
+            }catch(err){
+              hasFetchedHotels = false;
+              apiList = [];
+              throw err;
+            }finally{
+              hotelsPromise = null;
+            }
+          })();
+          return hotelsPromise;
         }
 
         function render(list){
           tbody.innerHTML = '';
           if(!list.length){
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="7" class="muted" style="text-align:center">검색 결과가 없습니다. 검색어를 바꾸거나 날짜를 확인해 주세요.</td>`;
-            tbody.appendChild(tr);
+            showMessage('검색 결과가 없습니다. 검색어를 바꾸거나 날짜를 확인해 주세요.');
             return;
           }
           list.forEach(hotel => {
             const tr = document.createElement('tr');
+            tr.dataset.id = hotel.id || '';
             tr.dataset.name = hotel.name;
-            tr.dataset.area = hotel.area;
-            tr.dataset.checkin = hotel.checkin;
-            tr.dataset.checkout = hotel.checkout;
-            tr.dataset.rating = hotel.rating;
-            tr.dataset.price = hotel.price;
-            tr.innerHTML = `
-              <td>${hotel.name}</td>
-              <td>${hotel.area}</td>
-              <td>${hotel.checkin}</td>
-              <td>${hotel.checkout}</td>
-              <td>★ ${hotel.rating.toFixed(1)}</td>
-              <td style="text-align:right">₩${Number(hotel.price).toLocaleString()}</td>
-              <td><button class="btn primary select-hotel" type="button">선택</button></td>
-            `;
+            tr.dataset.area = hotel.area || '';
+            tr.dataset.city = hotel.city || '';
+            tr.dataset.checkin = hotel.checkin || '';
+            tr.dataset.checkout = hotel.checkout || '';
+            tr.dataset.rating = typeof hotel.rating === 'number' ? String(hotel.rating) : '';
+            tr.dataset.price = typeof hotel.price === 'number' ? String(hotel.price) : '';
+            tr.dataset.nights = typeof hotel.nights === 'number' ? String(hotel.nights) : '';
+            tr.dataset.currency = hotel.currency || '';
+            tr.dataset.total = typeof hotel.originalTotal === 'number' ? String(hotel.originalTotal) : '';
+            tr._hotelPayload = hotel;
+
+            const nameTd = document.createElement('td');
+            nameTd.textContent = hotel.name;
+            tr.appendChild(nameTd);
+
+            const areaTd = document.createElement('td');
+            areaTd.textContent = hotel.area || '-';
+            tr.appendChild(areaTd);
+
+            const checkinTd = document.createElement('td');
+            checkinTd.textContent = hotel.checkin || '-';
+            tr.appendChild(checkinTd);
+
+            const checkoutTd = document.createElement('td');
+            checkoutTd.textContent = hotel.checkout || '-';
+            tr.appendChild(checkoutTd);
+
+            const ratingTd = document.createElement('td');
+            if(typeof hotel.rating === 'number' && isFinite(hotel.rating)){
+              ratingTd.textContent = `★ ${hotel.rating.toFixed(1)}`;
+            }else{
+              ratingTd.textContent = '정보 없음';
+            }
+            tr.appendChild(ratingTd);
+
+            const priceTd = document.createElement('td');
+            priceTd.style.textAlign = 'right';
+            if(typeof hotel.price === 'number' && !isNaN(hotel.price)){
+              priceTd.textContent = `₩${hotel.price.toLocaleString()}`;
+            }else{
+              priceTd.textContent = '-';
+            }
+            tr.appendChild(priceTd);
+
+            const actionTd = document.createElement('td');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn primary select-hotel';
+            button.textContent = '선택';
+            actionTd.appendChild(button);
+            tr.appendChild(actionTd);
+
             tbody.appendChild(tr);
           });
         }
 
         async function apply(){
-          // 최초에만 API 조회
-          if(!apiList.length){
-            const base = await getBaseList();
-            apiList = base;
+          const arrivalAirport = String(savedSearch.arrivalAirport || '').trim();
+          const checkInDate = savedSearch.departDate || '';
+          const checkOutDate = savedSearch.returnDate || '';
+          if(!arrivalAirport || !checkInDate || !checkOutDate){
+            showMessage('먼저 홈에서 여행 검색을 완료해 주세요.');
+            return;
+          }
+          if(!hasFetchedHotels){
+            showMessage('숙소 정보를 불러오는 중입니다...');
+          }
+          try{
+            await loadHotelsIfNeeded();
+          }catch(err){
+            showMessage('숙소 정보를 불러오는 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+            return;
           }
           const kw = (q.value || '').trim().toLowerCase();
           const mode = sortSel.value;
@@ -261,10 +359,20 @@
             list = list.filter(h => `${h.name} ${h.area} ${h.city}`.toLowerCase().includes(kw));
           }
 
-          list.sort((a,b)=>{
-            if(mode === 'ratingDesc') return (b.rating||0) - (a.rating||0);
-            if(mode === 'priceAsc') return (a.price||0) - (b.price||0);
-            if(mode === 'priceDesc') return (b.price||0) - (a.price||0);
+          list.sort((a, b) => {
+            const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
+            const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
+            if(mode === 'ratingDesc') return ratingB - ratingA;
+            if(mode === 'priceAsc'){
+              const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.POSITIVE_INFINITY;
+              const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.POSITIVE_INFINITY;
+              return priceA - priceB;
+            }
+            if(mode === 'priceDesc'){
+              const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.NEGATIVE_INFINITY;
+              const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.NEGATIVE_INFINITY;
+              return priceB - priceA;
+            }
             return 0;
           });
 
@@ -276,55 +384,92 @@
           selectedList.innerHTML = '';
           selected.forEach(item => {
             const li = document.createElement('li');
-            li.innerHTML = `
-              <div>
-                <strong>${item.name}</strong>
-                <span class="muted">${item.area} · ₩${Number(item.price).toLocaleString()}</span>
-              </div>
-              <button class="btn ghost" type="button" data-name="${item.name}">삭제</button>
-            `;
+            const infoWrap = document.createElement('div');
+            const nameEl = document.createElement('strong');
+            nameEl.textContent = item.name;
+            infoWrap.appendChild(nameEl);
+
+            const meta = document.createElement('div');
+            meta.className = 'muted';
+            const parts = [];
+            if(item.area) parts.push(item.area);
+            if(item.checkin && item.checkout) parts.push(`${item.checkin} ~ ${item.checkout}`);
+            if(typeof item.price === 'number' && !isNaN(item.price)){
+              parts.push(`₩${Number(item.price).toLocaleString()}`);
+            }
+            meta.textContent = parts.join(' · ') || '정보 없음';
+            infoWrap.appendChild(meta);
+
+            li.appendChild(infoWrap);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'btn ghost';
+            removeBtn.type = 'button';
+            removeBtn.dataset.id = item.id || '';
+            removeBtn.dataset.name = item.name || '';
+            removeBtn.textContent = '삭제';
+            li.appendChild(removeBtn);
+
             selectedList.appendChild(li);
           });
-          if(empty){ empty.style.display = selected.length ? 'none' : ''; }
+          if(empty){
+            empty.style.display = selected.length ? 'none' : '';
+          }
         }
 
         tbody.addEventListener('click', (e)=>{
           const btn = e.target.closest('button.select-hotel');
           if(!btn) return;
           const tr = btn.closest('tr');
-          if(!tr) return;
-          const hotel = {
-            name: tr.dataset.name,
-            area: tr.dataset.area,
-            checkin: tr.dataset.checkin,
-            checkout: tr.dataset.checkout,
-            rating: Number(tr.dataset.rating),
-            price: Number(tr.dataset.price)
+          if(!tr || !tr._hotelPayload) return;
+          const hotel = tr._hotelPayload;
+          const matcher = item => {
+            if(hotel.id && item.id){
+              return item.id === hotel.id;
+            }
+            return item.name === hotel.name;
           };
-          Traivel.pushToList('hotels', hotel, item => item.name === hotel.name);
+          Traivel.pushToList('hotels', hotel, matcher);
           syncSelected();
         });
 
         selectedList.addEventListener('click', (e)=>{
           const btn = e.target.closest('button[data-name]');
           if(!btn) return;
+          const hotelId = btn.getAttribute('data-id');
           const name = btn.getAttribute('data-name');
-          Traivel.removeFromList('hotels', item => item.name === name);
+          Traivel.removeFromList('hotels', item => {
+            if(hotelId){
+              return item.id === hotelId;
+            }
+            return item.name === name;
+          });
           syncSelected();
         });
 
-        sortSel.addEventListener('change', apply);
-        btnSearch.addEventListener('click', apply);
-        q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
+        sortSel.addEventListener('change', ()=>{ apply().catch(err => console.warn(err)); });
+        btnSearch.addEventListener('click', ()=>{ apply().catch(err => console.warn(err)); });
+        q.addEventListener('keydown', e=>{
+          if(e.key === 'Enter'){
+            e.preventDefault();
+            apply().catch(err => console.warn(err));
+          }
+        });
 
-  apply();
+        apply().catch(err => {
+          console.error('숙소 초기화 실패', err);
+          showMessage('숙소 정보를 불러오는 중 오류가 발생했습니다.');
+        });
         syncSelected();
 
         nextBtn.addEventListener('click', (e)=>{
-          if(!(Traivel.getState().hotels || []).length){
+          const selected = Traivel.getState().hotels || [];
+          if(!selected.length){
             e.preventDefault();
             alert('숙소를 최소 1개 이상 선택해 주세요.');
+            return;
           }
+          Traivel.updateSection('hotels', selected);
         });
       });
     </script>
