@@ -165,14 +165,42 @@ window.addEventListener('DOMContentLoaded', function(){
     return s.toUpperCase();
   }
 
-  btn.addEventListener('click', ()=>{
+  async function fetchAirportLocation(code){
+    const normalized = String(code || '').trim().toUpperCase();
+    if(!normalized) return null;
+    try{
+      const res = await fetch(`/api/travel/airport-location?code=${encodeURIComponent(normalized)}`,
+        { headers: { Accept: 'application/json' } });
+      if(!res.ok) return null;
+      const payload = await res.json();
+      const data = payload?.data;
+      if(data && typeof data.latitude === 'number' && typeof data.longitude === 'number'){
+        return { latitude: data.latitude, longitude: data.longitude };
+      }
+    }catch(err){
+      console.warn('공항 좌표 정보를 불러오지 못했습니다.', err);
+    }
+    return null;
+  }
+
+  btn.addEventListener('click', async ()=>{
     const search = {
       departAirport: extractCode(depAir.value),
       arrivalAirport: extractCode(arrAir.value),
       pax: Math.max(1, Number(pax.value) || 1),
       departDate: dep.value,
-      returnDate: ret.value
+      returnDate: ret.value,
+      arrivalLat: null,
+      arrivalLng: null
     };
+
+    if(search.arrivalAirport){
+      const coords = await fetchAirportLocation(search.arrivalAirport);
+      if(coords){
+        search.arrivalLat = coords.latitude;
+        search.arrivalLng = coords.longitude;
+      }
+    }
 
     Traivel.updateSection('search', search);
     // 초기화된 선택 정보 제거
