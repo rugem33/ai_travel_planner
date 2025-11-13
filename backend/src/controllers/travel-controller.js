@@ -1,13 +1,16 @@
-import { fetchFlights, fetchHotels, searchAirports, unifiedHotelSearch, unifiedHotelSearchByCoords, getAirportCoordinates } from '../services/amadeus/index.js'
+import * as amadeusService from '../services/amadeus/index.js'
 import { fetchAttractions, fetchRestaurants } from '../services/google/places.js'
 import { buildItinerary } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
 import { connectPostgres } from '../utils/postgres.js'
 
+// 테스트에서 주입할 수 있도록 어댑터 레이어를 분리
+export const amadeusAdapters = { ...amadeusService }
+
 export async function getFlights (req, res, next) {
   try {
     const { origin, destination, departureDate, returnDate, adults = 1 } = req.query
-    const flights = await fetchFlights({ origin, destination, departureDate, returnDate, adults })
+    const flights = await amadeusAdapters.fetchFlights({ origin, destination, departureDate, returnDate, adults })
     res.json({ data: flights })
   } catch (error) {
     next(error)
@@ -21,9 +24,10 @@ export async function getHotels (req, res, next) {
 
     // 1) 통합 모드: 공항 코드 또는 좌표 기반으로 호텔 ID + 오퍼 조회
     if (mode === 'unified') {
+      let coordResult = null
       // 좌표 우선
       if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
-        const list = await unifiedHotelSearchByCoords({
+        coordResult = await amadeusAdapters.unifiedHotelSearchByCoords({
           lat: Number(lat),
           lng: Number(lng),
           checkInDate,
@@ -32,17 +36,24 @@ export async function getHotels (req, res, next) {
           limit: 60,
           radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
         })
-        return res.json({ data: list })
+        if (Array.isArray(coordResult) && coordResult.length) {
+          return res.json({ data: coordResult })
+        }
       }
       if (airportCode) {
-        const list = await unifiedHotelSearch({
+        const list = await amadeusAdapters.unifiedHotelSearch({
           airportCode,
           checkInDate,
           checkOutDate,
           adults,
           limit: 60
         })
+        // 좌표 기반 조회가 실패했을 때는 빈 배열 대신 공항 기반 결과를 반환한다.
         return res.json({ data: list })
+      }
+      if (coordResult) {
+        // 좌표 값은 있었으나 공항 코드가 없어 fallback 할 수 없는 경우
+        return res.json({ data: coordResult })
       }
     }
 
@@ -50,7 +61,7 @@ export async function getHotels (req, res, next) {
     if (!cityCode) {
       return res.json({ data: [] })
     }
-    const hotels = await fetchHotels({ cityCode, checkInDate, checkOutDate, guests: adults })
+    const hotels = await amadeusAdapters.fetchHotels({ cityCode, checkInDate, checkOutDate, guests: adults })
     // 기존 raw 구조(data.data[])와 통합 구조 통일 필요 시 여기서 매핑 가능하나, 프론트에서 unified 모드만 사용 중.
     res.json({ data: hotels })
   } catch (error) {
@@ -96,7 +107,7 @@ export async function getAirports (req, res, next) {
     // 키워드가 2자 이상이면 Amadeus 검색 시도 (공항+도시 동시 검색)
     if (q.length >= 2) {
       try {
-        const items = await searchAirports({ keyword: q, subType: 'AIRPORT,CITY', pageLimit: 25 })
+        const items = await amadeusAdapters.searchAirports({ keyword: q, subType: 'AIRPORT,CITY', pageLimit: 25 })
         if (items?.length) {
           list = items
           // DB에 비동기 저장 (실패해도 무시)
@@ -137,7 +148,7 @@ export async function getAirportLocation (req, res, next) {
   try {
     const code = String(req.query.code || '').trim().toUpperCase()
     if (!code) return res.json({ data: null })
-    const info = await getAirportCoordinates(code)
+    const info = await amadeusAdapters.getAirportCoordinates(code)
     res.json({ data: info })
   } catch (error) {
     next(error)
