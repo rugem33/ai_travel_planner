@@ -81,6 +81,7 @@ window.addEventListener('DOMContentLoaded', function(){
   const btn = document.getElementById('btnSearch');
   const reset = document.getElementById('btnReset');
   let lastAirports = [];
+  let savedApplied = false;
 
   function setOptions(listEl, airports){
     if(!listEl) return;
@@ -94,14 +95,15 @@ window.addEventListener('DOMContentLoaded', function(){
   }
 
   function applySaved(){
-    if(!saved) return;
+    if(savedApplied || !saved) return;
     const depValue = (saved.departAirport || '').toUpperCase();
     const arrValue = (saved.arrivalAirport || '').toUpperCase();
     if(depValue) depAir.value = depValue;
     if(arrValue) arrAir.value = arrValue;
+    savedApplied = true;
   }
 
-  function populateAirports(list){
+  function populateAirports(list, shouldApplySaved){
     const airports = Array.isArray(list) && list.length ? list.slice() : Traivel.sample.airports;
     airports.sort((a, b) => {
       const labelA = `${a.city || ''}${a.name}`.trim();
@@ -111,7 +113,9 @@ window.addEventListener('DOMContentLoaded', function(){
     lastAirports = airports;
     setOptions(depList, airports);
     setOptions(arrList, airports);
-    applySaved();
+    if(shouldApplySaved){
+      applySaved();
+    }
   }
 
   const state = Traivel.getState();
@@ -122,12 +126,12 @@ window.addEventListener('DOMContentLoaded', function(){
     ret.value = saved.returnDate || '';
   }
 
-  populateAirports(Traivel.sample.airports);
+  populateAirports(Traivel.sample.airports, true);
   Traivel.fetchAirports()
-    .then(populateAirports)
+    .then(list => populateAirports(list, true))
     .catch(err => {
       console.warn('공항 정보를 불러오는 중 문제가 발생했습니다.', err);
-      populateAirports(Traivel.sample.airports);
+      populateAirports(Traivel.sample.airports, true);
     });
 
   // 입력 시 자동완성: 2글자 이상이면 Amadeus 검색하여 datalist 채우기
