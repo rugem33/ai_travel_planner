@@ -134,13 +134,42 @@
           }
         })();
 
+        async function ensureRate(fromCurrency, toCurrency = 'KRW'){
+          const base = String(fromCurrency || 'USD').toUpperCase();
+          const target = String(toCurrency || 'KRW').toUpperCase();
+          window.__FX_RATES__ = window.__FX_RATES__ || {};
+          const key = `${base}_${target}`;
+          if(window.__FX_RATES__[key]) return window.__FX_RATES__[key];
+          try{
+            const res = await fetch(`/api/forex/rate?from=${encodeURIComponent(base)}&to=${encodeURIComponent(target)}`, { headers: { Accept: 'application/json' } });
+            if(res.ok){
+              const payload = await res.json();
+              const r = Number(payload?.data?.rate);
+              if(!isNaN(r) && r>0){ window.__FX_RATES__[key] = r; return r; }
+            }
+          }catch(_){ }
+          // fallback 대략값
+          window.__FX_RATES__[key] = 1300;
+          return window.__FX_RATES__[key];
+        }
+
+        function diffNights(inDate, outDate){
+          try{
+            const inD = new Date(inDate);
+            const outD = new Date(outDate);
+            const ms = outD - inD;
+            const nights = Math.max(1, Math.round(ms / (24*60*60*1000)));
+            return nights;
+          }catch(_){ return 1; }
+        }
+
         async function getBaseList(){
           const arrivalAirport = String(state.search?.arrivalAirport || '').trim();
           const checkInDate = state.search?.departDate || '';
           const checkOutDate = state.search?.returnDate || '';
           const guests = state.search?.pax || 1;
           if(!arrivalAirport || !checkInDate || !checkOutDate){
-            return Traivel.sample.hotels.slice();
+            return [];
           }
           try{
             const params = new URLSearchParams({
@@ -150,7 +179,6 @@
               checkOutDate,
               guests: String(guests)
             });
-            // 좌표가 준비되었으면 lat/lng 우선 전달 (백엔드가 좌표 기반 처리)
             if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') {
               params.set('lat', String(arrivalLat));
               params.set('lng', String(arrivalLng));
@@ -159,26 +187,34 @@
             if(!res.ok) throw new Error(`HTTP ${res.status}`);
             const payload = await res.json();
             const items = Array.isArray(payload?.data) ? payload.data : [];
-            // 변환: 화면 렌더 포맷으로 매핑
-            const list = items.map(it => ({
-              id: it.hotelId || it.raw?.hotel?.hotelId || '',
-              name: it.name || '이름 미상',
-              area: it.city || targetCity || '',
-              city: it.city || targetCity || '',
-              checkin: it.checkInDate || '15:00',
-              checkout: it.checkOutDate || '11:00',
-              rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || 0),
-              price: Number(it.price) || 0
-            }));
-            apiList = list;
-            if(!list.length){
-              // fallback
-              return Traivel.sample.hotels.slice();
+            const nights = diffNights(checkInDate, checkOutDate);
+            // 통화 변환 및 1박 평균가 계산
+            const list = [];
+            for(const it of items){
+              const total = Number(it.price) || 0;
+              const cur = String(it.currency || 'USD').toUpperCase();
+              const rate = await ensureRate(cur, 'KRW');
+              const totalKrw = Math.round(total * (isNaN(rate)?1:rate));
+              const perNight = Math.max(0, Math.round(totalKrw / Math.max(1, nights)));
+              list.push({
+                id: it.hotelId || it.raw?.hotel?.hotelId || '',
+                name: it.name || '이름 미상',
+                area: it.city || targetCity || '',
+                city: it.city || targetCity || '',
+                checkin: checkInDate,
+                checkout: checkOutDate,
+                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || 0),
+                price: perNight,
+                currency: cur,
+                originalTotal: total,
+                nights
+              });
             }
+            apiList = list;
             return list;
           }catch(err){
-            console.warn('호텔 API 조회 실패, 샘플로 대체', err);
-            return Traivel.sample.hotels.slice();
+            console.warn('호텔 API 조회 실패', err);
+            return [];
           }
         }
 

@@ -16,12 +16,12 @@ export async function getFlights (req, res, next) {
 
 export async function getHotels (req, res, next) {
   try {
-    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'city', lat, lng } = req.query
+    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'unified', lat, lng, radiusKm } = req.query
+    const adults = Number(guests) || 1
 
-    // mode = 'city' (기존) / 'unified' (공항 코드 -> 도시 -> 호텔 목록 + 오퍼 매핑)
+    // 1) 통합 모드: 공항 코드 또는 좌표 기반으로 호텔 ID + 오퍼 조회
     if (mode === 'unified') {
-      const adults = Number(guests) || 1
-      // 좌표가 있으면 좌표 기반 처리 우선
+      // 좌표 우선
       if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
         const list = await unifiedHotelSearchByCoords({
           lat: Number(lat),
@@ -29,11 +29,11 @@ export async function getHotels (req, res, next) {
           checkInDate,
           checkOutDate,
           adults,
-          limit: 60
+          limit: 60,
+          radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
         })
         return res.json({ data: list })
       }
-      // 좌표 없으면 공항 코드 사용
       if (airportCode) {
         const list = await unifiedHotelSearch({
           airportCode,
@@ -46,7 +46,12 @@ export async function getHotels (req, res, next) {
       }
     }
 
-    const hotels = await fetchHotels({ cityCode, checkInDate, checkOutDate, guests })
+    // 2) 기본 모드: cityCode 직접 사용 (Amadeus hotel-offers 단순 호출)
+    if (!cityCode) {
+      return res.json({ data: [] })
+    }
+    const hotels = await fetchHotels({ cityCode, checkInDate, checkOutDate, guests: adults })
+    // 기존 raw 구조(data.data[])와 통합 구조 통일 필요 시 여기서 매핑 가능하나, 프론트에서 unified 모드만 사용 중.
     res.json({ data: hotels })
   } catch (error) {
     next(error)
