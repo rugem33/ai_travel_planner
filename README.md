@@ -140,6 +140,8 @@ docker compose down
 
 # 데이터 볼륨까지 초기화해야 할 때
 docker compose down -v
+
+# 도커 기반으로 docker compose up --build 후 localhost:4000/index.html로 접속하여 테스트
 ```
 
 ### 로컬(Node) 기반 실행
@@ -171,3 +173,4 @@ docker compose logs -f backend
 - Google Places integration powers both attractions and restaurant searches.
 - Redis is used both for caching Amadeus tokens and can be extended for other caching needs.
 - All secrets must be stored in environment variables and **never committed to source control**.
+ - Set `DEBUG_AMADEUS=1` to log detailed Amadeus API errors (status and body excerpt) for troubleshooting.
