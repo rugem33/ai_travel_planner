@@ -69,6 +69,38 @@ export async function getHotels (req, res, next) {
   }
 }
 
+// 간단 이름 전용 조회: 초기에 키워드 없이 좌표/공항 기반으로 호텔 이름 목록만 반환
+export async function getHotelNames (req, res, next) {
+  try {
+    const { airportCode, lat, lng, checkInDate, checkOutDate, guests = 1, radiusKm } = req.query
+    const adults = Number(guests) || 1
+    let list = []
+    if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+      list = await amadeusAdapters.unifiedHotelSearchByCoords({
+        lat: Number(lat),
+        lng: Number(lng),
+        checkInDate,
+        checkOutDate,
+        adults,
+        limit: 60,
+        radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
+      })
+    } else if (airportCode) {
+      list = await amadeusAdapters.unifiedHotelSearch({
+        airportCode,
+        checkInDate,
+        checkOutDate,
+        adults,
+        limit: 60
+      })
+    }
+    const names = Array.isArray(list) ? list.map(i => i?.name).filter(Boolean) : []
+    res.json({ data: names })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export async function getAttractions (req, res, next) {
   try {
     const { location, radius = 5000, keyword } = req.query

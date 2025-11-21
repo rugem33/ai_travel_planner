@@ -2,6 +2,7 @@ import { Router } from 'express'
 import {
   getFlights,
   getHotels,
+  getHotelNames,
   getAttractions,
   getRestaurants,
   createItinerary,
@@ -14,6 +15,8 @@ const router = Router()
 
 router.get('/flights', getFlights)
 router.get('/hotels', getHotels)
+// 초기 조회: 좌표/공항 기반, 이름만 간단히 반환
+router.get('/hotels/names', getHotelNames)
 router.get('/attractions', getAttractions)
 router.get('/restaurants', getRestaurants)
 router.get('/airports', getAirports)
