@@ -17,6 +17,83 @@ const AIRPORT_TO_CITY_FALLBACK = {
   LGW: 'LON'
 }
 
+const SAMPLE_HOTELS = [
+  {
+    hotelId: 'SAMPLE_HOTEL_1',
+    name: '샘플 하버 뷰 호텔',
+    city: 'Sample City',
+    latitude: 37.5665,
+    longitude: 126.978,
+    rating: 4.2,
+    price: 180,
+    currency: 'USD'
+  },
+  {
+    hotelId: 'SAMPLE_HOTEL_2',
+    name: '샘플 시티 센터 호텔',
+    city: 'Sample City',
+    latitude: 34.0522,
+    longitude: -118.2437,
+    rating: 4.0,
+    price: 145,
+    currency: 'USD'
+  },
+  {
+    hotelId: 'SAMPLE_HOTEL_3',
+    name: '샘플 공항 인근 호텔',
+    city: 'Sample City',
+    latitude: 35.6895,
+    longitude: 139.6917,
+    rating: 3.8,
+    price: 110,
+    currency: 'USD'
+  }
+]
+
+function mapOffersToHotels ({ offers, cityCode }) {
+  return offers.map(item => {
+    const hotel = item.hotel || {}
+    const firstOffer = Array.isArray(item.offers) ? item.offers[0] : null
+    const price = Number(firstOffer?.price?.total || firstOffer?.price?.base || 0)
+    const currency = String(firstOffer?.price?.currency || '').toUpperCase() || null
+    return {
+      hotelId: hotel.hotelId || hotel.chainCode || '',
+      name: hotel.name || '',
+      city: hotel.address?.cityName || cityCode || '',
+      latitude: hotel.latitude,
+      longitude: hotel.longitude,
+      rating: hotel.rating ? Number(hotel.rating) : undefined,
+      price,
+      currency,
+      checkInDate: firstOffer?.checkInDate,
+      checkOutDate: firstOffer?.checkOutDate,
+      raw: item
+    }
+  })
+}
+
+function buildSampleHotels ({ cityCode, checkInDate, checkOutDate }) {
+  return SAMPLE_HOTELS.map(item => ({
+    ...item,
+    city: cityCode || item.city,
+    checkInDate: checkInDate || item.checkInDate,
+    checkOutDate: checkOutDate || item.checkOutDate
+  }))
+}
+
+function buildFallbackResult ({ message, reason, status = 503, cityCode, checkInDate, checkOutDate, includeSample = true }) {
+  const sampleData = includeSample ? buildSampleHotels({ cityCode, checkInDate, checkOutDate }) : []
+  return {
+    data: [],
+    error: {
+      message,
+      reason,
+      status
+    },
+    sampleData
+  }
+}
+
 async function getAccessToken () {
   const redis = await getRedisClient()
   const cachedToken = await redis.get(TOKEN_CACHE_KEY)
@@ -261,7 +338,16 @@ export async function unifiedHotelSearch ({ airportCode, checkInDate, checkOutDa
   // 공항 → 도시 코드 매핑 실패 시 수동 fallback 매핑 적용
   const cityCode = (resolvedCityCode || AIRPORT_TO_CITY_FALLBACK[airport] || '').toUpperCase() || null
   const effectiveCityOrAirport = cityCode || airport || null
-  if (!effectiveCityOrAirport) return []
+  if (!effectiveCityOrAirport) {
+    return buildFallbackResult({
+      message: '도시 코드 매핑에 실패했습니다. 다른 공항이나 도시를 선택해 주세요.',
+      reason: 'CITY_CODE_NOT_FOUND',
+      status: 502,
+      cityCode,
+      checkInDate,
+      checkOutDate
+    })
+  }
 
   // 1차: Hotel List API -> 호텔 IDs -> 오퍼
   let hotelIds = []
@@ -272,54 +358,41 @@ export async function unifiedHotelSearch ({ airportCode, checkInDate, checkOutDa
   }
 
   if (hotelIds.length) {
-    const offers = await fetchHotelOffersByIds({ hotelIds, checkInDate, checkOutDate, adults })
-    return offers.map(item => {
-      const hotel = item.hotel || {}
-      const firstOffer = Array.isArray(item.offers) ? item.offers[0] : null
-      const price = Number(firstOffer?.price?.total || firstOffer?.price?.base || 0)
-      const currency = String(firstOffer?.price?.currency || '').toUpperCase() || null
-      return {
-        hotelId: hotel.hotelId || hotel.chainCode || '',
-        name: hotel.name || '',
-        city: hotel.address?.cityName || cityCode || '',
-        latitude: hotel.latitude,
-        longitude: hotel.longitude,
-        rating: hotel.rating ? Number(hotel.rating) : undefined,
-        price,
-        currency,
-        checkInDate: firstOffer?.checkInDate,
-        checkOutDate: firstOffer?.checkOutDate,
-        raw: item
-      }
-    })
+    try {
+      const offers = await fetchHotelOffersByIds({ hotelIds, checkInDate, checkOutDate, adults })
+      return { data: mapOffersToHotels({ offers, cityCode }) }
+    } catch (err) {
+      console.warn('unifiedHotelSearch offers path failed', err?.message)
+    }
   }
 
   // 2차 Fallback: 직접 /v2/shopping/hotel-offers 를 cityCode(공항 코드 가능)로 호출
   try {
     const direct = await fetchHotels({ cityCode: cityCode || effectiveCityOrAirport, checkInDate, checkOutDate, guests: adults })
     const dataArr = Array.isArray(direct?.data) ? direct.data : []
-    return dataArr.map(item => {
-      const hotel = item.hotel || {}
-      const firstOffer = Array.isArray(item.offers) ? item.offers[0] : null
-      const price = Number(firstOffer?.price?.total || firstOffer?.price?.base || 0)
-      const currency = String(firstOffer?.price?.currency || '').toUpperCase() || null
-      return {
-        hotelId: hotel.hotelId || hotel.chainCode || '',
-        name: hotel.name || '',
-        city: hotel.address?.cityName || cityCode || '',
-        latitude: hotel.latitude,
-        longitude: hotel.longitude,
-        rating: hotel.rating ? Number(hotel.rating) : undefined,
-        price,
-        currency,
-        checkInDate: firstOffer?.checkInDate,
-        checkOutDate: firstOffer?.checkOutDate,
-        raw: item
-      }
+    if (dataArr.length) {
+      return { data: mapOffersToHotels({ offers: dataArr, cityCode }) }
+    }
+    return buildFallbackResult({
+      message: '호텔 검색 결과가 없습니다. 날짜 또는 지역을 변경해 보세요.',
+      reason: 'NO_HOTEL_DATA',
+      status: 503,
+      cityCode,
+      checkInDate,
+      checkOutDate
     })
   } catch (err) {
+    const status = err?.response?.status || 500
+    const reason = status === 401 ? 'AUTH_ERROR' : status === 404 ? 'NOT_FOUND' : 'AMADEUS_ERROR'
     console.warn('unifiedHotelSearch direct hotel-offers fallback failed', err?.message)
-    return []
+    return buildFallbackResult({
+      message: '실시간 숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      reason,
+      status,
+      cityCode,
+      checkInDate,
+      checkOutDate
+    })
   }
 }
 
@@ -336,31 +409,21 @@ export async function unifiedHotelSearch ({ airportCode, checkInDate, checkOutDa
  * @param {number} [params.radiusKm=50] - 공항 탐색 반경 (킬로미터)
  */
 export async function unifiedHotelSearchByCoords ({ lat, lng, checkInDate, checkOutDate, adults = 1, limit = 50, radiusKm = 10 }) {
-  if (typeof lat !== 'number' || typeof lng !== 'number') return []
+  if (typeof lat !== 'number' || typeof lng !== 'number') {
+    return buildFallbackResult({
+      message: '좌표 정보가 필요합니다.',
+      reason: 'INVALID_COORDS',
+      status: 400,
+      checkInDate,
+      checkOutDate
+    })
+  }
   // 1) 위경도 기반으로 직접 호텔 ID 조회 후 오퍼 조회
   try {
     const hotelIds = await fetchHotelIdsByGeocode({ lat, lng, radiusKm, limit })
     if (hotelIds.length) {
       const offers = await fetchHotelOffersByIds({ hotelIds, checkInDate, checkOutDate, adults })
-      return offers.map(item => {
-        const hotel = item.hotel || {}
-        const firstOffer = Array.isArray(item.offers) ? item.offers[0] : null
-        const price = Number(firstOffer?.price?.total || firstOffer?.price?.base || 0)
-        const currency = String(firstOffer?.price?.currency || '').toUpperCase() || null
-        return {
-          hotelId: hotel.hotelId || hotel.chainCode || '',
-          name: hotel.name || '',
-          city: hotel.address?.cityName || '',
-          latitude: hotel.latitude,
-          longitude: hotel.longitude,
-          rating: hotel.rating ? Number(hotel.rating) : undefined,
-          price,
-          currency,
-          checkInDate: firstOffer?.checkInDate,
-          checkOutDate: firstOffer?.checkOutDate,
-          raw: item
-        }
-      })
+      return { data: mapOffersToHotels({ offers }) }
     }
   } catch (err) {
     console.warn('unifiedHotelSearchByCoords geocode path failed', err?.message)
@@ -381,11 +444,27 @@ export async function unifiedHotelSearchByCoords ({ lat, lng, checkInDate, check
     const list = Array.isArray(res.data?.data) ? res.data.data : []
     const first = list[0]
     const airportCode = first?.iataCode || null
-    if (!airportCode) return []
+    if (!airportCode) {
+      return buildFallbackResult({
+        message: '근처 공항을 찾을 수 없습니다.',
+        reason: 'AIRPORT_NOT_FOUND',
+        status: 404,
+        checkInDate,
+        checkOutDate
+      })
+    }
     return unifiedHotelSearch({ airportCode, checkInDate, checkOutDate, adults, limit })
   } catch (err) {
+    const status = err?.response?.status || 500
+    const reason = status === 401 ? 'AUTH_ERROR' : status === 404 ? 'NOT_FOUND' : 'AMADEUS_ERROR'
     console.warn('unifiedHotelSearchByCoords airport fallback failed', err?.message)
-    return []
+    return buildFallbackResult({
+      message: '숙소 검색 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+      reason,
+      status,
+      checkInDate,
+      checkOutDate
+    })
   }
 }
 

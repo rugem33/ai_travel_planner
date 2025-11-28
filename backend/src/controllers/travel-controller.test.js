@@ -8,6 +8,11 @@ const originalAdapters = { ...amadeusAdapters }
 function createMockRes () {
   return {
     body: null,
+    statusCode: 200,
+    status (code) {
+      this.statusCode = code
+      return this
+    },
     json (payload) {
       this.body = payload
       return this
