@@ -66,6 +66,7 @@
               <tbody id="hotelRows"></tbody>
             </table>
           </div>
+          <p class="muted" id="hotelStatus" style="display:none; margin-top: 8px;"></p>
 
           <!-- 우측: 선택한 숙소 리스트 -->
           <aside class="detail-card" id="hotelDetail">
@@ -113,6 +114,7 @@
         let arrivalLat = Number.isFinite(savedSearch.arrivalLat) ? savedSearch.arrivalLat : null;
         let arrivalLng = Number.isFinite(savedSearch.arrivalLng) ? savedSearch.arrivalLng : null;
         let coordsPromise = null;
+        let lastMeta = { error: null, usedSample: false };
 
         function showMessage(message){
           tbody.innerHTML = '';
@@ -124,6 +126,20 @@
           td.textContent = message;
           tr.appendChild(td);
           tbody.appendChild(tr);
+        }
+
+        function updateStatus(message, tone = 'muted'){
+          const el = document.getElementById('hotelStatus');
+          if(!el) return;
+          if(message){
+            el.textContent = message;
+            el.style.display = '';
+            el.className = tone === 'error' ? 'muted error' : 'muted';
+          } else {
+            el.textContent = '';
+            el.style.display = 'none';
+            el.className = 'muted';
+          }
         }
 
         async function ensureArrivalCoords(){
@@ -215,9 +231,17 @@
             if(!res.ok) throw new Error(`HTTP ${res.status}`);
             const payload = await res.json();
             const items = Array.isArray(payload?.data) ? payload.data : [];
+            const sampleItems = Array.isArray(payload?.sampleData) ? payload.sampleData : [];
+            const source = items.length ? items : sampleItems;
+            const meta = {
+              error: payload?.error || null,
+              usedSample: !items.length && sampleItems.length > 0,
+              hasSample: sampleItems.length > 0,
+              status: payload?.error?.status || null
+            };
             const nights = diffNights(checkInDate, checkOutDate);
             const list = [];
-            for(const it of items){
+            for(const it of source){
               const total = Number(it.price) || 0;
               const currency = String(it.currency || 'USD').toUpperCase();
               const rate = await ensureRate(currency, 'KRW');
@@ -237,6 +261,7 @@
                 nights
               });
             }
+            lastMeta = meta;
             return list;
           }catch(err){
             console.warn('호텔 API 조회 실패', err);
@@ -271,7 +296,9 @@
         function render(list){
           tbody.innerHTML = '';
           if(!list.length){
-            showMessage('검색 결과가 없습니다. 검색어를 바꾸거나 날짜를 확인해 주세요.');
+            const msg = lastMeta.error ? '실시간 숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' : '검색 결과가 없습니다. 검색어를 바꾸거나 날짜를 확인해 주세요.';
+            showMessage(msg);
+            updateStatus(msg, lastMeta.error ? 'error' : 'muted');
             return;
           }
           list.forEach(hotel => {
@@ -349,7 +376,15 @@
             await loadHotelsIfNeeded();
           }catch(err){
             showMessage('숙소 정보를 불러오는 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+            updateStatus('데이터를 가져오는 중 오류가 발생했습니다.', 'error');
             return;
+          }
+          if(lastMeta.usedSample){
+            updateStatus('실시간 데이터 대신 샘플 정보를 표시합니다. 인증/데이터 확인 후 다시 시도하세요.', lastMeta.error ? 'error' : 'muted');
+          } else if(lastMeta.error){
+            updateStatus('숙소 정보를 실시간으로 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+          } else {
+            updateStatus('');
           }
           const kw = (q.value || '').trim().toLowerCase();
           const mode = sortSel.value;
