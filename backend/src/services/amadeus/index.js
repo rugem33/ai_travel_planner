@@ -94,6 +94,17 @@ function buildFallbackResult ({ message, reason, status = 503, cityCode, checkIn
   }
 }
 
+function unwrapHotelResult (result) {
+  if (Array.isArray(result)) {
+    return { data: result, error: null, sampleData: [] }
+  }
+  return {
+    data: Array.isArray(result?.data) ? result.data : [],
+    error: result?.error || null,
+    sampleData: Array.isArray(result?.sampleData) ? result.sampleData : []
+  }
+}
+
 async function getAccessToken () {
   const redis = await getRedisClient()
   const cachedToken = await redis.get(TOKEN_CACHE_KEY)
@@ -231,7 +242,7 @@ export async function resolveCityCodeFromAirport (airportCode) {
  * @param {number} limit
  * @returns {Promise<string[]>}
  */
-export async function fetchHotelIdsByCity (cityCode, limit = 50) {
+export async function fetchHotelIdsByCity ({ cityCode, limit = 50, checkInDate, checkOutDate }) {
   if (!cityCode) return []
   const token = await getAccessToken()
   try {
@@ -247,8 +258,28 @@ export async function fetchHotelIdsByCity (cityCode, limit = 50) {
       .map(h => h?.hotelId)
       .filter(id => typeof id === 'string' && id.trim())
   } catch (err) {
+    const status = err?.response?.status || 503
+    const reason = status === 401 ? 'AUTH_ERROR' : status === 404 ? 'NOT_FOUND' : 'AMADEUS_ERROR'
+    if (status >= 400 && status < 600) {
+      console.warn('fetchHotelIdsByCity failed', reason, err?.message)
+      return buildFallbackResult({
+        message: '숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+        reason,
+        status,
+        cityCode,
+        checkInDate,
+        checkOutDate
+      })
+    }
     console.warn('fetchHotelIdsByCity failed', err?.message)
-    return []
+    return buildFallbackResult({
+      message: '숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      reason: 'AMADEUS_ERROR',
+      status,
+      cityCode,
+      checkInDate,
+      checkOutDate
+    })
   }
 }
 
@@ -261,7 +292,7 @@ export async function fetchHotelIdsByCity (cityCode, limit = 50) {
  * @param {number} [options.limit=50]
  * @returns {Promise<string[]>}
  */
-export async function fetchHotelIdsByGeocode ({ lat, lng, radiusKm = 10, limit = 50 }) {
+export async function fetchHotelIdsByGeocode ({ lat, lng, radiusKm = 10, limit = 50, checkInDate, checkOutDate }) {
   if (typeof lat !== 'number' || typeof lng !== 'number') return []
   const token = await getAccessToken()
   try {
@@ -279,8 +310,26 @@ export async function fetchHotelIdsByGeocode ({ lat, lng, radiusKm = 10, limit =
       .map(h => h?.hotelId)
       .filter(id => typeof id === 'string' && id.trim())
   } catch (err) {
+    const status = err?.response?.status || 503
+    const reason = status === 401 ? 'AUTH_ERROR' : status === 404 ? 'NOT_FOUND' : 'AMADEUS_ERROR'
+    if (status >= 400 && status < 600) {
+      console.warn('fetchHotelIdsByGeocode failed', reason, err?.message)
+      return buildFallbackResult({
+        message: '주변 숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+        reason,
+        status,
+        checkInDate,
+        checkOutDate
+      })
+    }
     console.warn('fetchHotelIdsByGeocode failed', err?.message)
-    return []
+    return buildFallbackResult({
+      message: '주변 숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      reason: 'AMADEUS_ERROR',
+      status,
+      checkInDate,
+      checkOutDate
+    })
   }
 }
 
@@ -350,16 +399,26 @@ export async function unifiedHotelSearch ({ airportCode, checkInDate, checkOutDa
   }
 
   // 1차: Hotel List API -> 호텔 IDs -> 오퍼
-  let hotelIds = []
+  let hotelIdsResult = []
   try {
-    hotelIds = await fetchHotelIdsByCity(cityCode || effectiveCityOrAirport, limit)
+    hotelIdsResult = await fetchHotelIdsByCity({
+      cityCode: cityCode || effectiveCityOrAirport,
+      limit,
+      checkInDate,
+      checkOutDate
+    })
   } catch (e) {
     console.warn('unifiedHotelSearch fetchHotelIdsByCity failed', e?.message)
   }
 
-  if (hotelIds.length) {
+  const normalizedHotelIds = unwrapHotelResult(hotelIdsResult)
+  if (normalizedHotelIds.error) {
+    return normalizedHotelIds
+  }
+
+  if (normalizedHotelIds.data.length) {
     try {
-      const offers = await fetchHotelOffersByIds({ hotelIds, checkInDate, checkOutDate, adults })
+      const offers = await fetchHotelOffersByIds({ hotelIds: normalizedHotelIds.data, checkInDate, checkOutDate, adults })
       return { data: mapOffersToHotels({ offers, cityCode }) }
     } catch (err) {
       console.warn('unifiedHotelSearch offers path failed', err?.message)
@@ -420,9 +479,13 @@ export async function unifiedHotelSearchByCoords ({ lat, lng, checkInDate, check
   }
   // 1) 위경도 기반으로 직접 호텔 ID 조회 후 오퍼 조회
   try {
-    const hotelIds = await fetchHotelIdsByGeocode({ lat, lng, radiusKm, limit })
-    if (hotelIds.length) {
-      const offers = await fetchHotelOffersByIds({ hotelIds, checkInDate, checkOutDate, adults })
+    const hotelIds = await fetchHotelIdsByGeocode({ lat, lng, radiusKm, limit, checkInDate, checkOutDate })
+    const normalizedHotelIds = unwrapHotelResult(hotelIds)
+    if (normalizedHotelIds.error) {
+      return normalizedHotelIds
+    }
+    if (normalizedHotelIds.data.length) {
+      const offers = await fetchHotelOffersByIds({ hotelIds: normalizedHotelIds.data, checkInDate, checkOutDate, adults })
       return { data: mapOffersToHotels({ offers }) }
     }
   } catch (err) {
