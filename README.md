@@ -7,13 +7,13 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 - **Caching / API management:** Redis (Dockerized)
 - **Deployment:** Docker (development and production ready)
 - **Flight search:** Amadeus Travel API
-- **Hotel search:** Amadeus Hotels API
+- **Hotel search:** Google Places API (Amadeus는 공항 좌표 조회에만 사용)
 - **Attractions:** Google Maps Places API
 - **Restaurants:** Google Maps Places API
 - **Itinerary generation:** OpenAI API
 - **Secrets management:** Environment variables via `.env`
 
-> **Note:** Both attractions and restaurant discovery share the same `GOOGLE_MAPS_API_KEY` configuration.
+> **Note:** Attractions, restaurants, and hotel discovery share the same `GOOGLE_MAPS_API_KEY` configuration.
 
 ## Project Structure
 
@@ -60,7 +60,7 @@ Windows users who previously cloned this repository should re-clone or run `git 
 1. **Environment variables**
 
    - Copy `backend/.env.example` to `.env` and set production secrets.
-   - Provide a value for `GOOGLE_MAPS_API_KEY`; the same key powers both attraction and restaurant searches.
+   - Provide a value for `GOOGLE_MAPS_API_KEY`; the same key powers attraction, restaurant, and hotel searches.
    - Development values are provided in `backend/.env.development` and are automatically loaded when running with Docker Compose.
 
 2. **Dockerized development stack**
@@ -98,7 +98,7 @@ Windows users who previously cloned this repository should re-clone or run `git 
    | --- | --- | --- |
    | `/health` | GET | Service health check |
    | `/api/travel/flights` | GET | Search flights via Amadeus |
-   | `/api/travel/hotels` | GET | Search hotels via Amadeus |
+| `/api/travel/hotels` | GET | Search hotels via Google Places (lodging) |
    | `/api/travel/attractions` | GET | Query nearby attractions via Google Places |
    | `/api/travel/restaurants` | GET | Query nearby restaurants via Google Places |
    | `/api/travel/itinerary` | POST | Generate an itinerary using OpenAI |
@@ -126,7 +126,7 @@ Windows users who previously cloned this repository should re-clone or run `git 
 
 ```bash
 cp backend/.env.example backend/.env
-# `GOOGLE_MAPS_API_KEY`를 포함해 필요한 값을 backend/.env에 채워 넣습니다. (관광지와 음식점 검색 모두 동일 키 사용)
+# `GOOGLE_MAPS_API_KEY`를 포함해 필요한 값을 backend/.env에 채워 넣습니다. (숙소/관광지/음식점 검색 모두 동일 키 사용)
 ```
 
 ### Docker 기반 실행
@@ -170,7 +170,8 @@ docker compose logs -f backend
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
-- Google Places integration powers both attractions and restaurant searches.
+- Hotel discovery now relies on Google Places (lodging), while Amadeus is still used for flight search and airport coordinate resolution.
+- Google Places integration powers attractions, restaurant searches, and hotel lookup.
 - Redis is used both for caching Amadeus tokens and can be extended for other caching needs.
 - All secrets must be stored in environment variables and **never committed to source control**.
  - Set `DEBUG_AMADEUS=1` to log detailed Amadeus API errors (status and body excerpt) for troubleshooting.

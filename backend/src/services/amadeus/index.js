@@ -233,27 +233,16 @@ export async function fetchFlights ({ origin, destination, departureDate, return
 }
 
 export async function fetchHotels ({ cityCode, checkInDate, checkOutDate, guests }) {
-  const token = await getAccessToken()
-  try {
-    const response = await axios.get(`${AMA_BASE_URL}/v2/shopping/hotel-offers`, {
-      headers: { Authorization: `Bearer ${token}` },
-      params: {
-        cityCode,
-        checkInDate,
-        checkOutDate,
-        adults: guests
-      }
-    })
-    return response.data
-  } catch (err) {
-    // Amadeus 테스트 환경에서 지원 안 되는 city/airport code 또는 날짜 조합이면 404 발생 가능
-    if (err?.response?.status === 404) {
-      console.warn('fetchHotels 404 NOT_FOUND for cityCode', cityCode, '-> returning empty list')
-      return { data: [] }
-    }
-    console.warn('fetchHotels failed', err?.message)
-    throw err
-  }
+  console.warn('fetchHotels is deprecated; use Google Places hotel search instead')
+  return buildFallbackResult({
+    message: 'Amadeus 호텔 검색이 비활성화되었습니다. Google Places를 사용하세요.',
+    reason: 'DEPRECATED',
+    status: 410,
+    cityCode,
+    checkInDate,
+    checkOutDate,
+    includeSample: false
+  })
 }
 
 // --- 추가 호텔 관련 고급 조회 유틸 ---
@@ -638,24 +627,30 @@ async function searchHotelOffersV3 ({
  * @returns {Promise<Array<{hotelId:string,name:string,city:string,latitude?:number,longitude?:number,rating?:number,price:number,checkInDate?:string,checkOutDate?:string,raw?:any}>>}
  */
 export async function unifiedHotelSearch ({ airportCode, checkInDate, checkOutDate, adults = 1, limit = 50, sort, radiusKm = 10, keyword }) {
-  const result = await searchHotelOffersV3({ airportCode, checkInDate, checkOutDate, adults, radiusKm, sort, keyword })
-  return result
+  console.warn('unifiedHotelSearch is deprecated; use Google Places hotel search instead')
+  return buildFallbackResult({
+    message: '통합 호텔 검색이 Google Places 기반으로 교체되었습니다.',
+    reason: 'DEPRECATED',
+    status: 410,
+    checkInDate,
+    checkOutDate,
+    includeSample: false
+  })
 }
 
 /**
  * 좌표를 이용한 통합 호텔 검색 (v3 기반)
  */
 export async function unifiedHotelSearchByCoords ({ lat, lng, checkInDate, checkOutDate, adults = 1, limit = 50, radiusKm = 10, sort, keyword }) {
-  if (typeof lat !== 'number' || typeof lng !== 'number') {
-    return buildFallbackResult({
-      message: '좌표 정보가 필요합니다.',
-      reason: 400,
-      status: 400,
-      checkInDate,
-      checkOutDate
-    })
-  }
-  return searchHotelOffersV3({ lat, lng, checkInDate, checkOutDate, adults, radiusKm, sort, keyword })
+  console.warn('unifiedHotelSearchByCoords is deprecated; use Google Places hotel search instead')
+  return buildFallbackResult({
+    message: '통합 호텔 검색이 Google Places 기반으로 교체되었습니다.',
+    reason: 'DEPRECATED',
+    status: 410,
+    checkInDate,
+    checkOutDate,
+    includeSample: false
+  })
 }
 
 /**
