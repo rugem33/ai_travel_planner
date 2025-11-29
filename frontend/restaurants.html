@@ -258,7 +258,8 @@
                         smoking: result.smoking || 'unknown',
                         late: result.late || 'unknown',
                         opening: openingText,
-                        closing: openingText
+                        closing: openingText,
+                        imageUrl: result.imageUrl || null
                 };
         }
 
@@ -354,9 +355,21 @@
                         tr.dataset.late = item.late;
                         tr.dataset.opening = item.opening;
                         tr.dataset.closing = item.closing;
+                        tr.dataset.imageUrl = item.imageUrl || '';
+
+                        let imgHtml = '<span class="img-ph"></span>';
+                        if(item.imageUrl){
+                                imgHtml = `<img src="${item.imageUrl}" alt="${item.name}" class="attr-thumb" loading="lazy" onerror="this.style.display='none';this.previousElementSibling.style.display='inline-block'">`;
+                        }
+
                         tr.innerHTML = `
-                                <td><span class="img-ph"></span>${item.name}</td>
-                                <td>${item.area}</td>
+                                <td class="td-flex">
+                                        ${imgHtml}
+                                        <span>${item.name}</span>
+                                </td>
+                                <td class="area-cell" data-tooltip="${(item.area||'').replace(/"/g, '&quot;')}">
+                                        <div class="area-truncate">${item.area}</div>
+                                </td>
                                 <td>${item.categoryLabel || prettifyCategory(item.category)}</td>
                                 <td style="text-align:right">★ ${Number(item.rating || 0).toFixed(1)}</td>
                                 <td><button class="btn primary select-rest" type="button">선택</button></td>`;
@@ -447,7 +460,8 @@
                         smoking: tr.dataset.smoking,
                         late: tr.dataset.late,
                         opening: tr.dataset.opening,
-                        closing: tr.dataset.closing
+                        closing: tr.dataset.closing,
+                        imageUrl: tr.dataset.imageUrl || null
                 };
                 Traivel.pushToList('restaurants', restaurant, item => item.name === restaurant.name);
                 syncSelected();

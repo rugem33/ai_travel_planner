@@ -855,9 +855,13 @@ table.restaurants th {
 table.plan {
 	width: 100%;
 	border-collapse: collapse;
-	table-layout: fixed
+	table-layout: fixed; /* 날짜가 많아지면 좁아질 수 있음. 필요시 auto로 변경하거나 스크롤 처리 */
+}
+.table-card {
+    overflow-x: auto;
 }
 table.plan th, table.plan td {
+    min-width: 160px; /* 최소 너비 확보 */
 	padding: 10px;
 	border-bottom: 1px solid var(--border);
 	text-align: left;

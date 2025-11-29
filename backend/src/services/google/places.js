@@ -54,6 +54,14 @@ function mapPlaceToRestaurant (place) {
   const types = Array.isArray(place?.types) ? place.types : []
   const category = types.find(t => t !== 'restaurant' && t !== 'food') || '식당'
 
+  let imageUrl = null
+  if (Array.isArray(place?.photos) && place.photos.length > 0) {
+    const ref = place.photos[0].photo_reference
+    if (ref) {
+      imageUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${ref}&key=${process.env.GOOGLE_MAPS_API_KEY}`
+    }
+  }
+
   const deriveLateNight = () => {
     const hours = place?.opening_hours
     if (hours && Array.isArray(hours.periods)) {
@@ -93,7 +101,8 @@ function mapPlaceToRestaurant (place) {
     rating: typeof place?.rating === 'number' ? place.rating : null,
     late: deriveLateNight(),
     smoking: deriveSmoking(),
-    openingHours: Array.isArray(place?.opening_hours?.weekday_text) ? place.opening_hours.weekday_text : null
+    openingHours: Array.isArray(place?.opening_hours?.weekday_text) ? place.opening_hours.weekday_text : null,
+    imageUrl
   }
 }
 
