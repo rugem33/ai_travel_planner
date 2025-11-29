@@ -140,14 +140,21 @@
 				</select>
 			</label>
 			</div>
-		</div>
-		</div>
-		<div class="list-center">
-		<div class="table-card">
-			<table aria-label="관광지 목록" class="attractions">
-			<thead>
-				<tr>
-				<th style="width:40%">
+                </div>
+                </div>
+                <div class="list-center">
+                <div class="alert warning" id="attrStatus" style="display:none">
+                        <div id="attrStatusMsg">관광지 데이터를 불러오고 있습니다...</div>
+                        <div class="alert-actions">
+                                <button class="btn" id="attrRetry" type="button">다시 시도</button>
+                                <button class="btn ghost" id="attrSample" type="button">샘플 데이터 사용</button>
+                        </div>
+                </div>
+                <div class="table-card">
+                        <table aria-label="관광지 목록" class="attractions">
+                        <thead>
+                                <tr>
+                                <th style="width:40%">
 					관광지
 				</th>
 				<th style="width:20%">
@@ -201,6 +208,10 @@
         const btnSearch = document.getElementById('btnSearch');
         const sortSel = document.getElementById('sort');
         const tbody = document.getElementById('attrRows');
+        const statusBox = document.getElementById('attrStatus');
+        const statusMsg = document.getElementById('attrStatusMsg');
+        const retryBtn = document.getElementById('attrRetry');
+        const sampleBtn = document.getElementById('attrSample');
         const pop = document.getElementById('filterPop');
         const btnFilter = document.getElementById('btnFilter');
         const fSmoking = document.getElementById('fSmoking');
@@ -218,6 +229,31 @@
         let cachedList = [];
         let lastError = null;
         let usedSample = false;
+        let demoMode = false;
+
+        const statusState = {
+                message: '',
+                canRetry: true,
+                canSample: true
+        };
+
+        function updateStatus(){
+                if(!statusState.message){
+                        statusBox.style.display = 'none';
+                        return;
+                }
+                statusBox.style.display = '';
+                statusMsg.textContent = statusState.message;
+                retryBtn.style.display = statusState.canRetry ? '' : 'none';
+                sampleBtn.style.display = statusState.canSample ? '' : 'none';
+        }
+
+        function setStatus(message, options = {}){
+                statusState.message = message || '';
+                statusState.canRetry = options.canRetry !== false;
+                statusState.canSample = options.canSample !== false;
+                updateStatus();
+        }
 
         async function ensureArrivalCoords(){
                 if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
@@ -251,58 +287,82 @@
                 fCategory.value = options.includes(current) ? current : '';
         }
 
-        async function baseList(){
-                if(cachedList.length && !lastError && !usedSample){
+        async function baseList(options = {}){
+                const preferSample = options.preferSample === true;
+                const force = options.force === true;
+
+                if(preferSample){
+                        let list = Traivel.sample.attractions.slice();
+                        if(targetCity){
+                                const filtered = list.filter(item => item.city === targetCity);
+                                if(filtered.length) list = filtered;
+                        }
+                        cachedList = list;
+                        usedSample = true;
+                        lastError = null;
+                        setStatus('샘플 데이터를 사용하고 있습니다. 실제 데이터로 전환하려면 다시 시도해 주세요.', { canSample: false });
+                        updateCategoryOptions(list);
+                        return list;
+                }
+
+                if(cachedList.length && !lastError && !usedSample && !force){
                         return cachedList.slice();
                 }
 
                 await ensureArrivalCoords();
-                if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number'){
-                        try{
-                                const params = new URLSearchParams({
-                                        lat: arrivalLat,
-                                        lng: arrivalLng,
-                                        radius: '5000'
-                                });
-                                if(targetCity) params.set('keyword', targetCity);
-                                const res = await fetch(`/api/travel/attractions?${params.toString()}`, { headers: { Accept: 'application/json' } });
-                                if(!res.ok) throw new Error(`HTTP ${res.status}`);
-                                const payload = await res.json();
-                                const results = Array.isArray(payload?.data) ? payload.data : [];
-                                const mapped = results.map(r => ({
-                                        id: r.id || '',
-                                        name: r.name || '이름 미상',
-                                        area: r.area || targetCity || '',
-                                        category: r.category || '관광지',
-                                        popular: typeof r.popular === 'number' ? r.popular : 0,
-                                        smoking: r.smoking || 'unknown'
-                                }));
-                                cachedList = mapped;
-                                lastError = null;
-                                usedSample = false;
-                                updateCategoryOptions(mapped);
-                                console.info('[Attractions] Google Places 사용, 요청:', params.toString(), '결과 수:', mapped.length);
-                                return mapped.slice();
-                        }catch(err){
-                                lastError = err;
-                                usedSample = true;
-                                console.warn('관광지 API 조회 실패, 샘플로 대체', err.message);
-                        }
+                if(typeof arrivalLat !== 'number' || typeof arrivalLng !== 'number'){
+                        lastError = new Error('도착 공항 좌표를 불러오지 못했습니다. 검색을 다시 시도해 주세요.');
+                        setStatus(lastError.message, { canSample: true });
+                        cachedList = [];
+                        updateCategoryOptions([]);
+                        return [];
                 }
-                // fallback: 샘플
-                let list = Traivel.sample.attractions.slice();
-                if(targetCity){
-                        const filtered = list.filter(item => item.city === targetCity);
-                        if(filtered.length) list = filtered;
+
+                try{
+                        const params = new URLSearchParams({
+                                lat: arrivalLat,
+                                lng: arrivalLng,
+                                radius: '5000'
+                        });
+                        if(targetCity) params.set('keyword', targetCity);
+                        const res = await fetch(`/api/travel/attractions?${params.toString()}`, { headers: { Accept: 'application/json' } });
+                        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+                        const payload = await res.json();
+                        const results = Array.isArray(payload?.data) ? payload.data : [];
+                        const mapped = results.map(r => ({
+                                id: r.id || '',
+                                name: r.name || '이름 미상',
+                                area: r.area || targetCity || '',
+                                category: r.category || '관광지',
+                                popular: typeof r.popular === 'number' ? r.popular : 0,
+                                smoking: r.smoking || 'unknown'
+                        }));
+                        cachedList = mapped;
+                        lastError = null;
+                        usedSample = false;
+                        setStatus('');
+                        updateCategoryOptions(mapped);
+                        console.info('[Attractions] Google Places 사용, 요청:', params.toString(), '결과 수:', mapped.length);
+                        return mapped.slice();
+                }catch(err){
+                        lastError = err;
+                        usedSample = false;
+                        console.warn('관광지 API 조회 실패', err.message);
+                        setStatus('관광지 데이터를 불러오지 못했습니다. 연결을 확인한 후 다시 시도하거나 샘플 데이터를 사용해 주세요.', { canSample: true });
+                        cachedList = [];
+                        updateCategoryOptions([]);
+                        return [];
                 }
-                cachedList = list;
-                usedSample = true;
-                updateCategoryOptions(list);
-                return list;
         }
 
         function render(list){
                 tbody.innerHTML = '';
+                if(!list.length){
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `<td colspan="5" class="muted" style="text-align:center">표시할 관광지가 없습니다.</td>`;
+                        tbody.appendChild(tr);
+                        return;
+                }
                 list.forEach(item => {
                         const tr = document.createElement('tr');
                         tr.dataset.name = item.name;
@@ -320,9 +380,9 @@
                 });
         }
 
-        async function apply(){
+        async function apply(force){
                 const kw = (q.value||'').trim().toLowerCase();
-                let list = await baseList();
+                let list = await baseList({ preferSample: demoMode, force: !!force });
                 if(kw){
                         list = list.filter(item => `${item.name} ${item.area} ${item.category}`.toLowerCase().includes(kw));
                 }
@@ -382,11 +442,23 @@
                 syncSelected();
         });
 
-        const runApply = ()=>{ apply().catch(err => console.error('관광지 목록 업데이트 실패', err)); };
+        const runApply = (force = false)=>{ apply(force).catch(err => console.error('관광지 목록 업데이트 실패', err)); };
 
         btnSearch.addEventListener('click', runApply);
         sortSel.addEventListener('change', runApply);
         q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); runApply(); }});
+
+        retryBtn.addEventListener('click', ()=>{
+                cachedList = [];
+                usedSample = false;
+                demoMode = false;
+                runApply(true);
+        });
+
+        sampleBtn.addEventListener('click', ()=>{
+                demoMode = true;
+                runApply(true);
+        });
 
         btnFilter.addEventListener('click', ()=>{
                 pop.setAttribute('aria-expanded', pop.getAttribute('aria-expanded')==='true' ? 'false' : 'true');
