@@ -111,6 +111,7 @@
         let apiList = [];
         let hasFetchedHotels = false;
         let hotelsPromise = null;
+        let lastFetchSignature = null;
         let arrivalLat = Number.isFinite(savedSearch.arrivalLat) ? savedSearch.arrivalLat : null;
         let arrivalLng = Number.isFinite(savedSearch.arrivalLng) ? savedSearch.arrivalLng : null;
         let coordsPromise = null;
@@ -206,7 +207,9 @@
           }catch(_){ return 1; }
         }
 
-        async function getBaseList(){
+        async function getBaseList(options = {}){
+          const keyword = (options.keyword || '').trim();
+          const sort = options.sort || '';
           const arrivalAirport = String(savedSearch.arrivalAirport || '').trim();
           const checkInDate = savedSearch.departDate || '';
           const checkOutDate = savedSearch.returnDate || '';
@@ -223,6 +226,12 @@
               checkOutDate,
               guests: String(guests)
             });
+            if(keyword){
+              params.set('keyword', keyword);
+            }
+            if(sort){
+              params.set('sort', sort);
+            }
             if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number'){
               params.set('lat', String(arrivalLat));
               params.set('lng', String(arrivalLng));
@@ -269,8 +278,9 @@
           }
         }
 
-        async function loadHotelsIfNeeded(force = false){
-          if(force){
+        async function loadHotelsIfNeeded(force = false, options = {}){
+          const signature = JSON.stringify({ keyword: (options.keyword || '').trim(), sort: options.sort || '' });
+          if(force || signature !== lastFetchSignature){
             apiList = [];
             hasFetchedHotels = false;
           }
@@ -278,9 +288,10 @@
           if(hotelsPromise) return hotelsPromise;
           hotelsPromise = (async () => {
             try{
-              const list = await getBaseList();
+              const list = await getBaseList({ keyword: options.keyword, sort: options.sort });
               apiList = list;
               hasFetchedHotels = true;
+              lastFetchSignature = signature;
               return list;
             }catch(err){
               hasFetchedHotels = false;
@@ -386,30 +397,38 @@
           } else {
             updateStatus('');
           }
-          const kw = (q.value || '').trim().toLowerCase();
+          const kw = (q.value || '').trim();
           const mode = sortSel.value;
-          let list = apiList.slice();
+          const apiSort = mode === 'ratingDesc' ? 'REVIEW' : 'PRICE';
 
-          if(kw){
-            list = list.filter(h => `${h.name} ${h.area} ${h.city}`.toLowerCase().includes(kw));
+          try{
+            await loadHotelsIfNeeded(true, { keyword: kw, sort: apiSort });
+          }catch(err){
+            showMessage('숙소 정보를 불러오는 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+            updateStatus('데이터를 가져오는 중 오류가 발생했습니다.', 'error');
+            return;
           }
 
-          list.sort((a, b) => {
-            const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
-            const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
-            if(mode === 'ratingDesc') return ratingB - ratingA;
-            if(mode === 'priceAsc'){
-              const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.POSITIVE_INFINITY;
-              const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.POSITIVE_INFINITY;
-              return priceA - priceB;
-            }
-            if(mode === 'priceDesc'){
+          let list = apiList.slice();
+          if(mode === 'priceDesc'){
+            list.sort((a, b) => {
               const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.NEGATIVE_INFINITY;
               const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.NEGATIVE_INFINITY;
               return priceB - priceA;
-            }
-            return 0;
-          });
+            });
+          } else if(mode === 'priceAsc'){
+            list.sort((a, b) => {
+              const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.POSITIVE_INFINITY;
+              const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.POSITIVE_INFINITY;
+              return priceA - priceB;
+            });
+          } else {
+            list.sort((a, b) => {
+              const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
+              const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
+              return ratingB - ratingA;
+            });
+          }
 
           render(list);
         }
