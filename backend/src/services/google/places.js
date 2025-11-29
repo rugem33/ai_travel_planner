@@ -2,6 +2,7 @@ import axios from 'axios'
 
 const GOOGLE_PLACES_URL = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json'
 const GOOGLE_PLACES_TEXT_URL = 'https://maps.googleapis.com/maps/api/place/textsearch/json'
+const GOOGLE_PLACE_DETAILS_URL = 'https://maps.googleapis.com/maps/api/place/details/json'
 
 function mapPlaceToHotel (place) {
   const location = place?.geometry?.location || {}
@@ -48,6 +49,54 @@ function mapPlaceToAttraction (place) {
   }
 }
 
+function mapPlaceToRestaurant (place) {
+  const location = place?.geometry?.location || {}
+  const types = Array.isArray(place?.types) ? place.types : []
+  const category = types.find(t => t !== 'restaurant' && t !== 'food') || '식당'
+
+  const deriveLateNight = () => {
+    const hours = place?.opening_hours
+    if (hours && Array.isArray(hours.periods)) {
+      const late = hours.periods.some(period => {
+        const closeTime = period?.close?.time
+        if (!closeTime) return false
+        const hh = parseInt(closeTime.slice(0, 2), 10)
+        return Number.isFinite(hh) && (hh >= 23 || closeTime === '0000')
+      })
+      return late ? 'yes' : 'no'
+    }
+    if (Array.isArray(hours?.weekday_text)) {
+      const late = hours.weekday_text.some(line => /23:|24:|00:/i.test(line))
+      return late ? 'yes' : 'no'
+    }
+    if (Array.isArray(types) && types.includes('night_club')) return 'yes'
+    return 'unknown'
+  }
+
+  const deriveSmoking = () => {
+    const attrs = place?.attributes || {}
+    if (typeof attrs.smoking_allowed === 'boolean') {
+      return attrs.smoking_allowed ? 'yes' : 'no'
+    }
+    if (Array.isArray(types)) {
+      if (types.includes('bar') || types.includes('cafe')) return 'unknown'
+    }
+    return 'unknown'
+  }
+
+  return {
+    id: place?.place_id || '',
+    name: place?.name || '',
+    area: place?.vicinity || place?.formatted_address || place?.plus_code?.compound_code?.split(' ').slice(1).join(' ') || '',
+    category,
+    types,
+    rating: typeof place?.rating === 'number' ? place.rating : null,
+    late: deriveLateNight(),
+    smoking: deriveSmoking(),
+    openingHours: Array.isArray(place?.opening_hours?.weekday_text) ? place.opening_hours.weekday_text : null
+  }
+}
+
 function normalizeRadiusMeters (radius) {
   const numeric = Number(radius)
   if (Number.isNaN(numeric) || numeric <= 0) return 5000
@@ -69,6 +118,25 @@ async function callPlacesApi (url, params) {
     }
   }
   return response.data
+}
+
+async function fetchPlaceDetails (placeId) {
+  try {
+    const response = await axios.get(GOOGLE_PLACE_DETAILS_URL, {
+      params: {
+        key: process.env.GOOGLE_MAPS_API_KEY,
+        place_id: placeId,
+        fields: 'place_id,name,formatted_address,vicinity,geometry,opening_hours,types,price_level,rating,user_ratings_total,photos,attributes'
+      }
+    })
+    const status = response.data?.status || 'OK'
+    if (status !== 'OK') {
+      return null
+    }
+    return response.data?.result || null
+  } catch (error) {
+    return null
+  }
 }
 
 export async function fetchAttractions ({ latitude, longitude, radius, keyword }) {
@@ -137,18 +205,84 @@ export async function fetchAttractions ({ latitude, longitude, radius, keyword }
   }
 }
 
-export async function fetchRestaurants ({ location, radius, keyword }) {
-  const response = await axios.get(GOOGLE_PLACES_URL, {
-    params: {
+export async function fetchRestaurants ({ latitude, longitude, radius, keyword, category, smoking, lateNight }) {
+  try {
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+      return {
+        data: [],
+        sampleData: [],
+        error: {
+          message: '좌표 정보가 필요합니다.',
+          reason: 'COORDINATES_REQUIRED',
+          status: 400
+        }
+      }
+    }
+
+    const location = `${latitude},${longitude}`
+    const radiusMeters = normalizeRadiusMeters(radius)
+    const baseParams = {
       key: process.env.GOOGLE_MAPS_API_KEY,
       location,
-      radius,
-      keyword,
+      radius: radiusMeters,
       type: 'restaurant'
     }
-  })
+    const keywords = [keyword, category].filter(Boolean).join(' ').trim()
+    if (keywords) baseParams.keyword = keywords
 
-  return response.data
+    const nearby = await callPlacesApi(GOOGLE_PLACES_URL, baseParams)
+    if (nearby?.error) return nearby
+    const nearbyResults = Array.isArray(nearby?.results) ? nearby.results : []
+
+    const query = keywords || 'restaurant'
+    const textParams = {
+      key: process.env.GOOGLE_MAPS_API_KEY,
+      location,
+      radius: radiusMeters,
+      query,
+      type: 'restaurant'
+    }
+    const textResult = await callPlacesApi(GOOGLE_PLACES_TEXT_URL, textParams)
+    if (textResult?.error) return textResult
+    const textResults = Array.isArray(textResult?.results) ? textResult.results : []
+
+    const combined = [...nearbyResults, ...textResults]
+    const deduped = []
+    const seen = new Set()
+
+    for (const place of combined) {
+      const id = place?.place_id
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      const details = await fetchPlaceDetails(id)
+      const merged = details ? { ...place, ...details } : place
+      deduped.push(mapPlaceToRestaurant(merged))
+    }
+
+    let filtered = deduped
+    if (category) {
+      filtered = filtered.filter(item => item.category === category || (Array.isArray(item.types) && item.types.includes(category)))
+    }
+    if (smoking === 'yes') {
+      filtered = filtered.filter(item => item.smoking === 'yes')
+    }
+    if (lateNight === 'yes') {
+      filtered = filtered.filter(item => item.late === 'yes')
+    }
+
+    return { data: filtered, error: null, sampleData: [] }
+  } catch (error) {
+    const status = error?.response?.status || 502
+    return {
+      data: [],
+      error: {
+        message: '식당 정보를 불러오지 못했습니다.',
+        reason: 'GOOGLE_PLACES_ERROR',
+        status
+      },
+      sampleData: []
+    }
+  }
 }
 
 export async function fetchHotelsNearby ({ latitude, longitude, radius, keyword }) {
