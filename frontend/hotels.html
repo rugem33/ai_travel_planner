@@ -42,6 +42,9 @@
             <label>정렬
               <select id="sort">
                 <option value="ratingDesc">평점 높은순</option>
+                <option value="nameAsc">이름 오름차순</option>
+                <option value="nameDesc">이름 내림차순</option>
+                <option value="distanceAsc">공항과 가까운순</option>
               </select>
             </label>
           </form>
@@ -52,10 +55,10 @@
             <table aria-label="숙소 목록" class="hotels">
               <thead>
                 <tr>
-                  <th style="width:28%">숙소명</th>
-                  <th style="width:18%">지역</th>
-                  <th style="width:14%">체크인</th>
-                  <th style="width:14%">체크아웃</th>
+                  <th style="width:26%">숙소명</th>
+                  <th style="width:20%">지역</th>
+                  <th style="width:16%">체크인</th>
+                  <th style="width:16%">체크아웃</th>
                   <th style="width:12%">평점</th>
                   <th></th>
                 </tr>
@@ -113,6 +116,11 @@
         let arrivalLng = Number.isFinite(savedSearch.arrivalLng) ? savedSearch.arrivalLng : null;
         let coordsPromise = null;
         let lastMeta = { error: null, usedSample: false };
+
+        function normalizeDistance(value){
+          const num = Number(value);
+          return Number.isFinite(num) ? num : null;
+        }
 
         function showMessage(message){
           tbody.innerHTML = '';
@@ -216,6 +224,7 @@
             };
             const list = [];
             for(const it of source){
+              const address = it.address || it.raw?.hotel?.address || '';
               list.push({
                 id: it.hotelId || it.raw?.hotel?.hotelId || '',
                 name: it.name || '이름 미상',
@@ -223,7 +232,9 @@
                 city: it.city || targetCity || '',
                 checkin: checkInDate,
                 checkout: checkOutDate,
-                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || null)
+                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || null),
+                distance: normalizeDistance(it.distance || it.distanceKm || it.raw?.distanceKm || it.raw?.distance || null),
+                address
               });
             }
             lastMeta = meta;
@@ -260,6 +271,35 @@
           return hotelsPromise;
         }
 
+        function sortList(list, sortKey){
+          const key = sortKey || 'ratingDesc';
+          if(key === 'nameAsc'){
+            return list.sort((a, b) => a.name.localeCompare(b.name, 'ko', { sensitivity: 'base' }));
+          }
+          if(key === 'nameDesc'){
+            return list.sort((a, b) => b.name.localeCompare(a.name, 'ko', { sensitivity: 'base' }));
+          }
+          if(key === 'distanceAsc'){
+            return list.sort((a, b) => {
+              const da = normalizeDistance(a.distance);
+              const db = normalizeDistance(b.distance);
+              const safeA = da === null ? Number.POSITIVE_INFINITY : da;
+              const safeB = db === null ? Number.POSITIVE_INFINITY : db;
+              return safeA - safeB;
+            });
+          }
+          return list.sort((a, b) => {
+            const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
+            const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
+            return ratingB - ratingA;
+          });
+        }
+
+        function mapApiSort(selected){
+          if(selected === 'distanceAsc') return 'DISTANCE';
+          return 'REVIEW';
+        }
+
         function render(list){
           tbody.innerHTML = '';
           if(!list.length){
@@ -284,7 +324,12 @@
             tr.appendChild(nameTd);
 
             const areaTd = document.createElement('td');
-            areaTd.textContent = hotel.area || '-';
+            areaTd.className = 'area-cell';
+            const areaLabel = hotel.area || '-';
+            areaTd.textContent = areaLabel;
+            if(hotel.address || areaLabel){
+              areaTd.title = hotel.address || areaLabel;
+            }
             tr.appendChild(areaTd);
 
             const checkinTd = document.createElement('td');
@@ -341,7 +386,8 @@
             updateStatus('');
           }
           const kw = (q.value || '').trim();
-          const apiSort = 'REVIEW';
+          const selectedSort = sortSel.value || 'ratingDesc';
+          const apiSort = mapApiSort(selectedSort);
 
           try{
             await loadHotelsIfNeeded(true, { keyword: kw, sort: apiSort });
@@ -352,11 +398,7 @@
           }
 
           let list = apiList.slice();
-          list.sort((a, b) => {
-            const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
-            const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
-            return ratingB - ratingA;
-          });
+          sortList(list, selectedSort);
 
           render(list);
         }
