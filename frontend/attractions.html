@@ -260,8 +260,8 @@
                 if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number'){
                         try{
                                 const params = new URLSearchParams({
-                                        latitude: arrivalLat,
-                                        longitude: arrivalLng,
+                                        lat: arrivalLat,
+                                        lng: arrivalLng,
                                         radius: '5000'
                                 });
                                 if(targetCity) params.set('keyword', targetCity);
