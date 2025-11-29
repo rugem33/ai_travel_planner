@@ -1,11 +1,12 @@
 import * as amadeusService from '../services/amadeus/index.js'
-import { fetchAttractions, fetchRestaurants } from '../services/google/places.js'
+import { fetchAttractions, fetchRestaurants, fetchHotelsNearby } from '../services/google/places.js'
 import { buildItinerary } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
 import { connectPostgres } from '../utils/postgres.js'
 
 // 테스트에서 주입할 수 있도록 어댑터 레이어를 분리
 export const amadeusAdapters = { ...amadeusService }
+export const googlePlaceAdapters = { fetchHotelsNearby }
 
 function unwrapHotelResult (result) {
   if (Array.isArray(result)) {
@@ -30,8 +31,7 @@ export async function getFlights (req, res, next) {
 
 export async function getHotels (req, res, next) {
   try {
-    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'unified', lat, lng, radiusKm, sort, keyword } = req.query
-    const adults = Number(guests) || 1
+    const { airportCode, lat, lng, radiusKm, keyword } = req.query
 
     const respondWithError = (payload) => {
       const status = payload?.status || 502
@@ -46,89 +46,43 @@ export async function getHotels (req, res, next) {
       })
     }
 
-    // 1) 통합 모드: 공항 코드 또는 좌표 기반으로 호텔 ID + 오퍼 조회
-    if (mode === 'unified') {
-      let coordResult = null
-      // 좌표 우선
-      if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
-        coordResult = unwrapHotelResult(await amadeusAdapters.unifiedHotelSearchByCoords({
-          lat: Number(lat),
-          lng: Number(lng),
-          checkInDate,
-          checkOutDate,
-          adults,
-          limit: 60,
-          radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm),
-          sort,
-          keyword
-        }))
-        if (coordResult.error) {
-          return respondWithError({ ...coordResult.error, sampleData: coordResult.sampleData })
-        }
-        if (coordResult.data.length) {
-          return res.json({ data: coordResult.data })
-        }
-      }
-      if (airportCode) {
-        const list = unwrapHotelResult(await amadeusAdapters.unifiedHotelSearch({
-          airportCode,
-          checkInDate,
-          checkOutDate,
-          adults,
-          limit: 60,
-          sort,
-          keyword,
-          radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
-        }))
-        if (list.error) {
-          return respondWithError({ ...list.error, sampleData: list.sampleData })
-        }
-        if (!list.data.length && list.sampleData?.length) {
-          return respondWithError({
-            message: '실시간 호텔 정보를 불러오지 못했습니다.',
-            reason: 'NO_RESULTS',
-            status: 503,
-            sampleData: list.sampleData
-          })
-        }
-        // 좌표 기반 조회가 실패했을 때는 빈 배열 대신 공항 기반 결과를 반환한다.
-        if (list.data.length) return res.json({ data: list.data })
-      }
-      if (coordResult) {
-        // 좌표 값은 있었으나 공항 코드가 없어 fallback 할 수 없는 경우
-        if (coordResult.data.length) return res.json({ data: coordResult.data })
-        if (coordResult.sampleData?.length || coordResult.error) {
-          return respondWithError({ ...coordResult.error, sampleData: coordResult.sampleData })
-        }
+    const parsedLat = Number(lat)
+    const parsedLng = Number(lng)
+    let resolvedLat = Number.isNaN(parsedLat) ? null : parsedLat
+    let resolvedLng = Number.isNaN(parsedLng) ? null : parsedLng
+
+    if ((resolvedLat === null || resolvedLng === null) && airportCode) {
+      const resolved = await amadeusAdapters.getAirportCoordinates(String(airportCode))
+      if (typeof resolved?.latitude === 'number' && typeof resolved?.longitude === 'number') {
+        resolvedLat = resolved.latitude
+        resolvedLng = resolved.longitude
       }
     }
 
-    // 2) 기본 모드: cityCode 직접 사용 (Amadeus hotel-offers 단순 호출)
-    if (!cityCode) {
+    if (resolvedLat === null || resolvedLng === null) {
       return res.status(400).json({
         data: [],
         error: {
-          message: 'cityCode가 필요합니다.',
-          reason: 'CITY_CODE_REQUIRED',
+          message: '좌표 정보가 필요합니다. 공항 코드를 제공하거나 지도에서 위치를 선택해 주세요.',
+          reason: 'COORDINATES_REQUIRED',
           status: 400
         }
       })
     }
-    const hotels = await amadeusAdapters.fetchHotels({ cityCode, checkInDate, checkOutDate, guests: adults })
-    const mapped = unwrapHotelResult(hotels)
-    if (mapped.error) {
-      return respondWithError({ ...mapped.error, sampleData: mapped.sampleData })
+
+    const radiusMeters = Number.isNaN(Number(radiusKm)) ? undefined : Number(radiusKm) * 1000
+    const hotels = unwrapHotelResult(await googlePlaceAdapters.fetchHotelsNearby({
+      latitude: resolvedLat,
+      longitude: resolvedLng,
+      radius: radiusMeters,
+      keyword
+    }))
+
+    if (hotels.error) {
+      return respondWithError({ ...hotels.error, sampleData: hotels.sampleData })
     }
-    if (!mapped.data.length) {
-      return respondWithError({
-        message: '호텔 검색 결과가 없습니다.',
-        reason: 'NO_RESULTS',
-        status: 503,
-        sampleData: mapped.sampleData
-      })
-    }
-    // 기존 raw 구조(data.data[])와 통합 구조 통일 필요 시 여기서 매핑 가능하나, 프론트에서 unified 모드만 사용 중.
-    res.json({ data: mapped.data })
+
+    return res.json({ data: hotels.data })
   } catch (error) {
     next(error)
   }
@@ -137,31 +91,51 @@ export async function getHotels (req, res, next) {
 // 간단 이름 전용 조회: 초기에 키워드 없이 좌표/공항 기반으로 호텔 이름 목록만 반환
 export async function getHotelNames (req, res, next) {
   try {
-    const { airportCode, lat, lng, checkInDate, checkOutDate, guests = 1, radiusKm } = req.query
-    const adults = Number(guests) || 1
-    let list = []
-    if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
-      const response = unwrapHotelResult(await amadeusAdapters.unifiedHotelSearchByCoords({
-        lat: Number(lat),
-        lng: Number(lng),
-        checkInDate,
-        checkOutDate,
-        adults,
-        limit: 60,
-        radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
-      }))
-      list = response.error ? response.sampleData || [] : response.data
-    } else if (airportCode) {
-      const response = unwrapHotelResult(await amadeusAdapters.unifiedHotelSearch({
-        airportCode,
-        checkInDate,
-        checkOutDate,
-        adults,
-        limit: 60
-      }))
-      list = response.error ? response.sampleData || [] : response.data
+    const { airportCode, lat, lng, radiusKm, keyword } = req.query
+
+    const respondWithError = (payload) => {
+      const status = payload?.status || 502
+      return res.status(status).json({
+        data: payload?.sampleData || [],
+        sampleData: payload?.sampleData,
+        error: {
+          message: payload?.message || '숙소 정보를 불러오지 못했습니다.',
+          reason: payload?.reason || 'UPSTREAM_ERROR',
+          status
+        }
+      })
     }
+
+    const parsedLat = Number(lat)
+    const parsedLng = Number(lng)
+    let resolvedLat = Number.isNaN(parsedLat) ? null : parsedLat
+    let resolvedLng = Number.isNaN(parsedLng) ? null : parsedLng
+
+    if ((resolvedLat === null || resolvedLng === null) && airportCode) {
+      const resolved = await amadeusAdapters.getAirportCoordinates(String(airportCode))
+      if (typeof resolved?.latitude === 'number' && typeof resolved?.longitude === 'number') {
+        resolvedLat = resolved.latitude
+        resolvedLng = resolved.longitude
+      }
+    }
+
+    if (resolvedLat === null || resolvedLng === null) {
+      return res.json({ data: [] })
+    }
+
+    const radiusMeters = Number.isNaN(Number(radiusKm)) ? undefined : Number(radiusKm) * 1000
+    const response = unwrapHotelResult(await googlePlaceAdapters.fetchHotelsNearby({
+      latitude: resolvedLat,
+      longitude: resolvedLng,
+      radius: radiusMeters,
+      keyword
+    }))
+
+    const list = response.error ? response.sampleData || [] : response.data
     const names = Array.isArray(list) ? list.map(i => i?.name).filter(Boolean) : []
+    if (response.error) {
+      return respondWithError({ ...response.error, sampleData: list })
+    }
     res.json({ data: names })
   } catch (error) {
     next(error)
