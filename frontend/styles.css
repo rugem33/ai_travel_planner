@@ -23,7 +23,7 @@ a {
 	text-decoration: none
 }
 .container {
-        max-width: 1200px;
+        max-width: 1100px;
         margin: 0 auto;
         padding: 24px
 }
@@ -565,34 +565,27 @@ main.container.flights-wrap {
 	width: 100%
 }
 .list-center {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 16px;
-        justify-content: flex-start;
-        align-items: flex-start;
+	display: flex;
+	justify-content: center
 }
 .table-card {
-        width: 100%;
-        max-width: 820px;
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 12px;
-        flex: 1 1 640px;
-        min-width: 0;
+	width: 100%;
+	max-width: 1100px;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	padding: 12px
 }
 
 /* Detail panel shown to the right of flights table */
 .detail-card {
-        width: 320px;
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 12px;
-        margin-left: 0;
-        align-self: start;
-        flex: 0 0 300px;
-        max-width: 320px;
+	width: 320px;
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 16px;
+	padding: 12px;
+	margin-left: 12px;
+	align-self: start;
 }
 .detail-card .empty {
 	color: var(--muted);
@@ -665,11 +658,34 @@ table.hotels th {
         font-weight: 600
 }
 .area-cell {
-        max-width: 220px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+	position: relative;
 }
+.area-truncate {
+	max-width: 300px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	display: block;
+}
+.area-cell:hover::after {
+	content: attr(data-tooltip);
+	position: absolute;
+	left: 0;
+	top: 100%;
+	background: #1b1d29;
+	border: 1px solid #23242d;
+	color: #e6e7ea;
+	padding: 8px 12px;
+	border-radius: 8px;
+	font-size: 12px;
+	white-space: normal;
+	z-index: 100;
+	min-width: 200px;
+	max-width: 360px;
+	box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+	pointer-events: none;
+}
+
 main.container.page-wrap {
 	max-width: none;
 	padding-left: 0;

@@ -326,10 +326,19 @@
             const areaTd = document.createElement('td');
             areaTd.className = 'area-cell';
             const areaLabel = hotel.area || '-';
-            areaTd.textContent = areaLabel;
-            if(hotel.address || areaLabel){
-              areaTd.title = hotel.address || areaLabel;
+            const fullAddress = hotel.address || areaLabel;
+            
+            // 툴팁용 데이터 속성
+            if(fullAddress){
+              areaTd.setAttribute('data-tooltip', fullAddress);
             }
+
+            // 말줄임 처리를 위한 내부 div
+            const div = document.createElement('div');
+            div.className = 'area-truncate';
+            div.textContent = areaLabel;
+            areaTd.appendChild(div);
+
             tr.appendChild(areaTd);
 
             const checkinTd = document.createElement('td');
