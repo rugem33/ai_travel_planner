@@ -23,9 +23,9 @@ a {
 	text-decoration: none
 }
 .container {
-	max-width: 1100px;
-	margin: 0 auto;
-	padding: 24px
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 24px
 }
 .site-header {
 	position: sticky;
@@ -565,27 +565,34 @@ main.container.flights-wrap {
 	width: 100%
 }
 .list-center {
-	display: flex;
-	justify-content: center
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        justify-content: flex-start;
+        align-items: flex-start;
 }
 .table-card {
-	width: 100%;
-	max-width: 1100px;
-	background: var(--card);
-	border: 1px solid var(--border);
-	border-radius: 16px;
-	padding: 12px
+        width: 100%;
+        max-width: 820px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 12px;
+        flex: 1 1 640px;
+        min-width: 0;
 }
 
 /* Detail panel shown to the right of flights table */
 .detail-card {
-	width: 320px;
-	background: var(--card);
-	border: 1px solid var(--border);
-	border-radius: 16px;
-	padding: 12px;
-	margin-left: 12px;
-	align-self: start;
+        width: 320px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 12px;
+        margin-left: 0;
+        align-self: start;
+        flex: 0 0 300px;
+        max-width: 320px;
 }
 .detail-card .empty {
 	color: var(--muted);
@@ -649,13 +656,19 @@ table.hotels {
 	border-collapse: collapse
 }
 table.hotels th, table.hotels td {
-	padding: 10px;
-	border-bottom: 1px solid var(--border);
-	text-align: left;
-	white-space: nowrap
+        padding: 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        white-space: nowrap
 }
 table.hotels th {
-	font-weight: 600
+        font-weight: 600
+}
+.area-cell {
+        max-width: 220px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
 }
 main.container.page-wrap {
 	max-width: none;
