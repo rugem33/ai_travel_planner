@@ -71,6 +71,44 @@ describe('getHotels controller', () => {
     assert.deepEqual(res.body, { data: [{ hotelId: 'AIRPORT', name: 'Airport Hotel' }] })
   })
 
+  it('falls back to local airport coordinates when Amadeus lookup returns null', async () => {
+    amadeusAdapters.getAirportCoordinates = async () => ({ latitude: null, longitude: null })
+    let googleParams = null
+
+    googlePlaceAdapters.fetchHotelsNearby = async (params) => {
+      googleParams = params
+      return { data: [{ hotelId: 'PUS-1', name: 'Fallback Hotel' }] }
+    }
+
+    const req = { query: { airportCode: 'PUS', radiusKm: '2' } }
+    const res = createMockRes()
+
+    await getHotels(req, res, () => {})
+
+    assert.deepEqual(googleParams, { latitude: 35.1796, longitude: 128.9382, radius: 2000, keyword: undefined })
+    assert.deepEqual(res.body, { data: [{ hotelId: 'PUS-1', name: 'Fallback Hotel' }] })
+  })
+
+  it('returns upstream error when airport lookup fails without coordinates', async () => {
+    amadeusAdapters.getAirportCoordinates = async () => ({
+      latitude: null,
+      longitude: null,
+      error: { message: 'Amadeus down', reason: 'AMADEUS_FAILURE', status: 502 }
+    })
+
+    const req = { query: { airportCode: 'XXX' } }
+    const res = createMockRes()
+
+    await getHotels(req, res, () => {})
+
+    assert.strictEqual(res.statusCode, 502)
+    assert.deepEqual(res.body, {
+      data: [],
+      sampleData: undefined,
+      error: { message: 'Amadeus down', reason: 'AMADEUS_FAILURE', status: 502 }
+    })
+  })
+
   it('propagates google errors with sampleData', async () => {
     googlePlaceAdapters.fetchHotelsNearby = async () => ({
       data: [],
@@ -169,6 +207,44 @@ describe('getHotelNames controller', () => {
         reason: 'GOOGLE_ERROR',
         status: 500
       }
+    })
+  })
+
+  it('uses fallback airport coordinates when Amadeus lookup is empty', async () => {
+    amadeusAdapters.getAirportCoordinates = async () => ({ latitude: null, longitude: null })
+    let googleParams = null
+
+    googlePlaceAdapters.fetchHotelsNearby = async (params) => {
+      googleParams = params
+      return { data: [{ hotelId: 'F1', name: 'Fallback Name' }] }
+    }
+
+    const req = { query: { airportCode: 'ICN' } }
+    const res = createMockRes()
+
+    await getHotelNames(req, res, () => {})
+
+    assert.deepEqual(googleParams, { latitude: 37.4602, longitude: 126.4407, radius: undefined, keyword: undefined })
+    assert.deepEqual(res.body, { data: ['Fallback Name'] })
+  })
+
+  it('propagates upstream error when airport lookup fails for hotel names', async () => {
+    amadeusAdapters.getAirportCoordinates = async () => ({
+      latitude: null,
+      longitude: null,
+      error: { message: 'Service unavailable', reason: 'AMADEUS_FAILURE', status: 502 }
+    })
+
+    const req = { query: { airportCode: 'YYY' } }
+    const res = createMockRes()
+
+    await getHotelNames(req, res, () => {})
+
+    assert.strictEqual(res.statusCode, 502)
+    assert.deepEqual(res.body, {
+      data: [],
+      sampleData: undefined,
+      error: { message: 'Service unavailable', reason: 'AMADEUS_FAILURE', status: 502 }
     })
   })
 })
