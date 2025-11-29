@@ -211,6 +211,7 @@
         let cachedList = [];
         let lastError = null;
         let usedSample = false;
+        let lastParamsKey = '';
 
         async function ensureArrivalCoords(){
                 if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
@@ -239,108 +240,105 @@
                 return type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
         }
 
-        function deriveCategory(types){
-                if(!Array.isArray(types)) return '식당';
-                const preferred = types.find(t => t !== 'restaurant' && t !== 'food') || types[0];
-                return prettifyCategory(preferred);
-        }
-
-        function deriveArea(place){
-                return place.vicinity || place.plus_code?.compound_code?.split(' ').slice(1).join(' ') || targetCity || '';
-        }
-
-        function deriveLateNight(place){
-                const hours = place?.opening_hours;
-                if(hours && Array.isArray(hours.periods)){
-                        const late = hours.periods.some(p => {
-                                if(!p?.close?.time) return false;
-                                const t = p.close.time;
-                                const hh = parseInt(t.slice(0,2), 10);
-                                return Number.isFinite(hh) && (hh >= 23 || t === '0000');
-                        });
-                        return late ? 'yes' : 'no';
-                }
-                if(Array.isArray(hours?.weekday_text)){
-                        const late = hours.weekday_text.some(line => /23:|24:|00:/i.test(line));
-                        return late ? 'yes' : 'no';
-                }
-                if(Array.isArray(place?.types) && place.types.includes('night_club')) return 'yes';
-                return 'unknown';
-        }
-
-        function deriveSmoking(place){
-                const attrs = place?.attributes || {};
-                if(typeof attrs.smoking_allowed === 'boolean'){
-                        return attrs.smoking_allowed ? 'yes' : 'no';
-                }
-                if(Array.isArray(place?.types)){
-                        if(place.types.includes('bar') || place.types.includes('cafe')) return 'yes';
-                }
-                return 'unknown';
-        }
-
-        function mapPlaces(results){
-                return results.map(r => ({
-                        id: r.place_id || '',
-                        name: r.name || '이름 미상',
-                        area: deriveArea(r),
-                        category: deriveCategory(r.types),
-                        rating: typeof r.rating === 'number' ? r.rating : 0,
-                        smoking: deriveSmoking(r),
-                        late: deriveLateNight(r),
-                        opening: r.opening_hours?.weekday_text?.join(' | ') || '',
-                        closing: r.opening_hours?.weekday_text?.join(' | ') || ''
-                }));
+        function mapNormalized(result){
+                const rawCategory = result.category || (Array.isArray(result.types) ? result.types.find(t => t !== 'restaurant' && t !== 'food') : '') || 'restaurant';
+                const categoryLabel = prettifyCategory(rawCategory);
+                const types = Array.isArray(result.types) ? result.types : [];
+                const typeLabels = types.map(prettifyCategory);
+                const openingText = Array.isArray(result.openingHours) ? result.openingHours.join(' | ') : (result.opening || result.closing || '');
+                return {
+                        id: result.id || result.place_id || result.name || '',
+                        name: result.name || '이름 미상',
+                        area: result.area || result.vicinity || result.city || targetCity || '',
+                        category: rawCategory,
+                        categoryLabel,
+                        types,
+                        typeLabels,
+                        rating: typeof result.rating === 'number' ? result.rating : 0,
+                        smoking: result.smoking || 'unknown',
+                        late: result.late || 'unknown',
+                        opening: openingText,
+                        closing: openingText
+                };
         }
 
         function updateCategoryOptions(list){
                 const current = fCategory.value;
                 const categories = new Set();
-                list.forEach(item => { if(item.category) categories.add(item.category); });
+                list.forEach(item => {
+                        if(item.category) categories.add(item.category);
+                        if(Array.isArray(item.types)){
+                                item.types.forEach(t => categories.add(t));
+                        }
+                });
                 const options = [''];
                 options.push(...Array.from(categories).sort((a,b)=>a.localeCompare(b, 'ko')));
-                fCategory.innerHTML = options.map(val => `<option value="${val}">${val ? val : '전체'}</option>`).join('');
+                fCategory.innerHTML = options.map(val => `<option value="${val}">${val ? prettifyCategory(val) : '전체'}</option>`).join('');
                 fCategory.value = options.includes(current) ? current : '';
         }
 
-        async function baseList(){
-                if(cachedList.length && !lastError && !usedSample){
-                        return cachedList.slice();
-                }
+        async function baseList(filters, allowRetry=true){
                 await ensureArrivalCoords();
-                if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number'){
-                        try{
-                                const params = new URLSearchParams({
-                                        location: `${arrivalLat},${arrivalLng}`,
-                                        radius: '5000'
-                                });
-                                if(targetCity) params.set('keyword', targetCity);
-                                const res = await fetch(`/api/travel/restaurants?${params.toString()}`, { headers: { Accept: 'application/json' } });
-                                if(!res.ok) throw new Error(`HTTP ${res.status}`);
-                                const payload = await res.json();
-                                const results = Array.isArray(payload?.data?.results) ? payload.data.results : [];
-                                cachedList = mapPlaces(results);
-                                lastError = null;
-                                usedSample = false;
-                                updateCategoryOptions(cachedList);
-                                console.info('[Restaurants] Google Places 사용, 요청:', params.toString(), '결과 수:', results.length);
-                                return cachedList.slice();
-                        }catch(err){
-                                lastError = err;
-                                usedSample = true;
-                                console.warn('식당 API 조회 실패, 샘플로 대체', err.message);
-                        }
+                if(typeof arrivalLat !== 'number' || typeof arrivalLng !== 'number'){
+                        const err = new Error('좌표 정보를 확인할 수 없습니다. 도착 공항을 선택했는지 확인해주세요.');
+                        lastError = err;
+                        throw err;
                 }
 
-                let list = Traivel.sample.restaurants.slice();
-                if(targetCity){
-                        const filtered = list.filter(item => item.city === targetCity);
-                        if(filtered.length) list = filtered;
+                const paramsKey = [arrivalLat, arrivalLng, filters?.keyword || '', filters?.category || '', filters?.smoking || '', filters?.lateNight || ''].join('|');
+
+                if(cachedList.length && !lastError && !usedSample && lastParamsKey === paramsKey){
+                        return cachedList.slice();
                 }
-                cachedList = list;
-                usedSample = true;
-                updateCategoryOptions(list);
-                return list;
+
+                try{
+                        const params = new URLSearchParams({
+                                lat: String(arrivalLat),
+                                lng: String(arrivalLng),
+                                radius: '5000'
+                        });
+                        if(state.search?.arrivalAirport) params.set('airportCode', state.search.arrivalAirport);
+                        if(filters?.keyword) params.set('keyword', filters.keyword);
+                        else if(targetCity) params.set('keyword', targetCity);
+                        if(filters?.category) params.set('category', filters.category);
+                        if(filters?.smoking) params.set('smoking', filters.smoking);
+                        if(filters?.lateNight) params.set('lateNight', filters.lateNight);
+                        const res = await fetch(`/api/travel/restaurants?${params.toString()}`, { headers: { Accept: 'application/json' } });
+                        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+                        const payload = await res.json();
+                        if(payload?.error){
+                                const err = new Error(payload.error.message || '식당 정보를 불러오지 못했습니다.');
+                                err.reason = payload.error.reason;
+                                err.status = payload.error.status;
+                                throw err;
+                        }
+                        const results = Array.isArray(payload?.data) ? payload.data : [];
+                        cachedList = results.map(mapNormalized);
+                        lastParamsKey = paramsKey;
+                        lastError = null;
+                        usedSample = false;
+                        updateCategoryOptions(cachedList);
+                        console.info('[Restaurants] Google Places 사용, 요청:', params.toString(), '결과 수:', results.length);
+                        return cachedList.slice();
+                }catch(err){
+                        lastError = err;
+                        if(allowRetry){
+                                const retry = window.confirm(`${err?.message || '식당 정보를 불러오지 못했습니다.'}\n다시 시도하시겠습니까? 취소하면 오프라인 데이터를 사용합니다.`);
+                                if(retry){
+                                        return baseList(filters, false);
+                                }
+                        }
+                        let list = Traivel.sample.restaurants.slice();
+                        if(targetCity){
+                                const filtered = list.filter(item => item.city === targetCity);
+                                if(filtered.length) list = filtered;
+                        }
+                        cachedList = list.map(mapNormalized);
+                        lastParamsKey = paramsKey;
+                        usedSample = true;
+                        updateCategoryOptions(cachedList);
+                        return cachedList.slice();
+                }
         }
 
         function render(list){
@@ -350,6 +348,7 @@
                         tr.dataset.name = item.name;
                         tr.dataset.area = item.area;
                         tr.dataset.category = item.category;
+                        tr.dataset.categoryLabel = item.categoryLabel || '';
                         tr.dataset.rating = item.rating;
                         tr.dataset.smoking = item.smoking;
                         tr.dataset.late = item.late;
@@ -358,7 +357,7 @@
                         tr.innerHTML = `
                                 <td><span class="img-ph"></span>${item.name}</td>
                                 <td>${item.area}</td>
-                                <td>${item.category}</td>
+                                <td>${item.categoryLabel || prettifyCategory(item.category)}</td>
                                 <td style="text-align:right">★ ${Number(item.rating || 0).toFixed(1)}</td>
                                 <td><button class="btn primary select-rest" type="button">선택</button></td>`;
                         tbody.appendChild(tr);
@@ -367,12 +366,36 @@
 
         async function apply(){
                 const kw = (q.value||'').trim().toLowerCase();
-                let list = await baseList();
+                const filters = {
+                        keyword: kw || undefined,
+                        category: fCategory.value || undefined,
+                        smoking: cSmoking.checked ? 'yes' : undefined,
+                        lateNight: cLate.checked ? 'yes' : undefined
+                };
+                let list;
+                try{
+                        list = await baseList(filters);
+                }catch(err){
+                        const useOffline = window.confirm(`${err?.message || '식당 정보를 불러오지 못했습니다.'}\n오프라인 샘플 데이터를 사용하시겠습니까?`);
+                        if(!useOffline) throw err;
+                        let fallback = Traivel.sample.restaurants.slice();
+                        if(targetCity){
+                                const filtered = fallback.filter(item => item.city === targetCity);
+                                if(filtered.length) fallback = filtered;
+                        }
+                        const paramsKey = [arrivalLat, arrivalLng, filters?.keyword || '', filters?.category || '', filters?.smoking || '', filters?.lateNight || ''].join('|');
+                        cachedList = fallback.map(mapNormalized);
+                        usedSample = true;
+                        lastError = err;
+                        lastParamsKey = paramsKey;
+                        updateCategoryOptions(cachedList);
+                        list = cachedList.slice();
+                }
                 if(kw){
-                        list = list.filter(item => `${item.name} ${item.area} ${item.category}`.toLowerCase().includes(kw));
+                        list = list.filter(item => `${item.name} ${item.area} ${item.categoryLabel || item.category}`.toLowerCase().includes(kw));
                 }
                 if(fCategory.value){
-                        list = list.filter(item => item.category === fCategory.value);
+                        list = list.filter(item => item.category === fCategory.value || (Array.isArray(item.types) && item.types.includes(fCategory.value)));
                 }
                 if(cSmoking.checked){
                         list = list.filter(item => item.smoking === 'yes');
@@ -403,7 +426,7 @@
                         li.innerHTML = `
                                 <div>
                                         <strong>${item.name}</strong>
-                                        <span class="muted">${item.area} · ${item.category}${tags.length ? ' · ' + tags.join(', ') : ''}</span>
+                                        <span class="muted">${item.area} · ${item.categoryLabel || item.category}${tags.length ? ' · ' + tags.join(', ') : ''}</span>
                                 </div>
                                 <button class="btn ghost" data-name="${item.name}" type="button">삭제</button>`;
                         selectedList.appendChild(li);
@@ -419,6 +442,7 @@
                         name: tr.dataset.name,
                         area: tr.dataset.area,
                         category: tr.dataset.category,
+                        categoryLabel: tr.dataset.categoryLabel || prettifyCategory(tr.dataset.category),
                         rating: Number(tr.dataset.rating),
                         smoking: tr.dataset.smoking,
                         late: tr.dataset.late,
