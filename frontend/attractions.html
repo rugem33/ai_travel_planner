@@ -335,7 +335,8 @@
                                 area: r.area || targetCity || '',
                                 category: r.category || '관광지',
                                 popular: typeof r.popular === 'number' ? r.popular : 0,
-                                smoking: r.smoking || 'unknown'
+                                smoking: r.smoking || 'unknown',
+                                imageUrl: r.imageUrl || null
                         }));
                         cachedList = mapped;
                         lastError = null;
@@ -370,8 +371,13 @@
                         tr.dataset.category = item.category;
                         tr.dataset.popular = item.popular;
                         tr.dataset.smoking = item.smoking;
+                        
+                        const imgTag = item.imageUrl 
+                                ? `<img src="${item.imageUrl}" alt="${item.name}" class="attr-thumb">` 
+                                : `<span class="img-ph"></span>`;
+
                         tr.innerHTML = `
-                                <td><span class="img-ph"></span>${item.name}</td>
+                                <td><div class="td-flex">${imgTag}<span>${item.name}</span></div></td>
                                 <td>${item.area}</td>
                                 <td>${item.category}</td>
                                 <td style="text-align:right">${item.popular}</td>

@@ -320,7 +320,22 @@ export async function getAirportLocation (req, res, next) {
   try {
     const code = String(req.query.code || '').trim().toUpperCase()
     if (!code) return res.json({ data: null })
-    const info = await amadeusAdapters.getAirportCoordinates(code)
+
+    let info = await amadeusAdapters.getAirportCoordinates(code)
+
+    // Amadeus 조회 실패 또는 좌표 누락 시 fallback 시도
+    if (!info || typeof info.latitude !== 'number' || typeof info.longitude !== 'number') {
+      const fallback = resolveAirportFromFallback(code)
+      if (fallback) {
+        info = {
+          code,
+          latitude: fallback.latitude,
+          longitude: fallback.longitude,
+          source: 'fallback'
+        }
+      }
+    }
+
     res.json({ data: info })
   } catch (error) {
     next(error)

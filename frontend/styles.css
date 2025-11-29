@@ -1021,3 +1021,6 @@ table.plan th {
 	}
 
 }
+
+.td-flex { display: flex; align-items: center; gap: 10px; }
+.attr-thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--accent); }

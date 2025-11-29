@@ -25,6 +25,15 @@ function mapPlaceToAttraction (place) {
   const location = place?.geometry?.location || {}
   const types = Array.isArray(place?.types) ? place.types : []
   const category = types.find(t => !['tourist_attraction', 'point_of_interest', 'establishment'].includes(t)) || '관광지'
+  
+  let imageUrl = null
+  if (Array.isArray(place?.photos) && place.photos.length > 0) {
+    const ref = place.photos[0].photo_reference
+    if (ref) {
+      imageUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${ref}&key=${process.env.GOOGLE_MAPS_API_KEY}`
+    }
+  }
+
   return {
     id: place?.place_id || '',
     name: place?.name || '',
@@ -34,6 +43,7 @@ function mapPlaceToAttraction (place) {
     popular: typeof place?.user_ratings_total === 'number' ? place.user_ratings_total : 0,
     latitude: typeof location.lat === 'number' ? location.lat : null,
     longitude: typeof location.lng === 'number' ? location.lng : null,
+    imageUrl,
     raw: place
   }
 }
