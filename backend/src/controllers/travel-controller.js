@@ -30,7 +30,7 @@ export async function getFlights (req, res, next) {
 
 export async function getHotels (req, res, next) {
   try {
-    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'unified', lat, lng, radiusKm } = req.query
+    const { cityCode, checkInDate, checkOutDate, guests = 1, airportCode, mode = 'unified', lat, lng, radiusKm, sort, keyword } = req.query
     const adults = Number(guests) || 1
 
     const respondWithError = (payload) => {
@@ -58,7 +58,9 @@ export async function getHotels (req, res, next) {
           checkOutDate,
           adults,
           limit: 60,
-          radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
+          radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm),
+          sort,
+          keyword
         }))
         if (coordResult.error) {
           return respondWithError({ ...coordResult.error, sampleData: coordResult.sampleData })
@@ -73,7 +75,10 @@ export async function getHotels (req, res, next) {
           checkInDate,
           checkOutDate,
           adults,
-          limit: 60
+          limit: 60,
+          sort,
+          keyword,
+          radiusKm: isNaN(Number(radiusKm)) ? undefined : Number(radiusKm)
         }))
         if (list.error) {
           return respondWithError({ ...list.error, sampleData: list.sampleData })
