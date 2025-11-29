@@ -183,9 +183,69 @@ export async function getHotelNames (req, res, next) {
 
 export async function getAttractions (req, res, next) {
   try {
-    const { location, radius = 5000, keyword } = req.query
-    const attractions = await fetchAttractions({ location, radius, keyword })
-    res.json({ data: attractions })
+    const { location, radius = 5000, keyword, airportCode, lat, lng } = req.query
+
+    const respondWithError = (payload) => {
+      const status = payload?.status || 502
+      return res.status(status).json({
+        data: payload?.sampleData || [],
+        sampleData: payload?.sampleData,
+        error: {
+          message: payload?.message || '관광지 정보를 불러오지 못했습니다.',
+          reason: payload?.reason || 'UPSTREAM_ERROR',
+          status
+        }
+      })
+    }
+
+    let resolvedLat = null
+    let resolvedLng = null
+
+    if (typeof location === 'string') {
+      const [latStr, lngStr] = location.split(',').map(v => v.trim())
+      const latNum = Number(latStr)
+      const lngNum = Number(lngStr)
+      resolvedLat = Number.isFinite(latNum) ? latNum : null
+      resolvedLng = Number.isFinite(lngNum) ? lngNum : null
+    }
+
+    if (resolvedLat === null || resolvedLng === null) {
+      const coordResult = await resolveCoordinates({ airportCode, lat, lng })
+      resolvedLat = coordResult.resolvedLat
+      resolvedLng = coordResult.resolvedLng
+      if ((resolvedLat === null || resolvedLng === null) && coordResult.attemptedAirportLookup) {
+        return respondWithError({
+          message: coordResult.airportLookupError?.message || '공항 위치를 조회하지 못했습니다.',
+          reason: coordResult.airportLookupError?.reason || 'AIRPORT_LOOKUP_FAILED',
+          status: coordResult.airportLookupError?.status || 502
+        })
+      }
+    }
+
+    if (resolvedLat === null || resolvedLng === null) {
+      return res.status(400).json({
+        data: [],
+        error: {
+          message: '좌표 정보가 필요합니다.',
+          reason: 'COORDINATES_REQUIRED',
+          status: 400
+        }
+      })
+    }
+
+    const response = await fetchAttractions({
+      latitude: resolvedLat,
+      longitude: resolvedLng,
+      radius: Number(radius),
+      keyword
+    })
+
+    if (response?.error) {
+      return respondWithError(response.error)
+    }
+
+    const list = Array.isArray(response?.data) ? response.data : []
+    res.json({ data: list })
   } catch (error) {
     next(error)
   }

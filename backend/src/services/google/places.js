@@ -21,6 +21,23 @@ function mapPlaceToHotel (place) {
   }
 }
 
+function mapPlaceToAttraction (place) {
+  const location = place?.geometry?.location || {}
+  const types = Array.isArray(place?.types) ? place.types : []
+  const category = types.find(t => !['tourist_attraction', 'point_of_interest', 'establishment'].includes(t)) || '관광지'
+  return {
+    id: place?.place_id || '',
+    name: place?.name || '',
+    area: place?.vicinity || place?.plus_code?.compound_code?.split(' ').slice(1).join(' ') || place?.formatted_address || '',
+    category,
+    rating: typeof place?.rating === 'number' ? place.rating : null,
+    popular: typeof place?.user_ratings_total === 'number' ? place.user_ratings_total : 0,
+    latitude: typeof location.lat === 'number' ? location.lat : null,
+    longitude: typeof location.lng === 'number' ? location.lng : null,
+    raw: place
+  }
+}
+
 function normalizeRadiusMeters (radius) {
   const numeric = Number(radius)
   if (Number.isNaN(numeric) || numeric <= 0) return 5000
@@ -44,18 +61,70 @@ async function callPlacesApi (url, params) {
   return response.data
 }
 
-export async function fetchAttractions ({ location, radius, keyword }) {
-  const response = await axios.get(GOOGLE_PLACES_URL, {
-    params: {
+export async function fetchAttractions ({ latitude, longitude, radius, keyword }) {
+  try {
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+      return {
+        data: [],
+        sampleData: [],
+        error: {
+          message: '좌표 정보가 필요합니다.',
+          reason: 'COORDINATES_REQUIRED',
+          status: 400
+        }
+      }
+    }
+
+    const location = `${latitude},${longitude}`
+    const radiusMeters = normalizeRadiusMeters(radius)
+    const baseParams = {
       key: process.env.GOOGLE_MAPS_API_KEY,
       location,
-      radius,
-      keyword,
+      radius: radiusMeters,
       type: 'tourist_attraction'
     }
-  })
+    if (keyword) baseParams.keyword = keyword
 
-  return response.data
+    const nearby = await callPlacesApi(GOOGLE_PLACES_URL, baseParams)
+    if (nearby?.error) return nearby
+    const nearbyResults = Array.isArray(nearby?.results) ? nearby.results : []
+
+    let combined = [...nearbyResults]
+    if (keyword) {
+      const textParams = {
+        key: process.env.GOOGLE_MAPS_API_KEY,
+        location,
+        radius: radiusMeters,
+        query: keyword,
+        type: 'tourist_attraction'
+      }
+      const textResult = await callPlacesApi(GOOGLE_PLACES_TEXT_URL, textParams)
+      if (textResult?.error) return textResult
+      combined = [...combined, ...(Array.isArray(textResult?.results) ? textResult.results : [])]
+    }
+
+    const deduped = []
+    const seen = new Set()
+    for (const place of combined) {
+      const id = place?.place_id
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      deduped.push(mapPlaceToAttraction(place))
+    }
+
+    return { data: deduped, error: null, sampleData: [] }
+  } catch (error) {
+    const status = error?.response?.status || 502
+    return {
+      data: [],
+      error: {
+        message: '관광지 정보를 불러오지 못했습니다.',
+        reason: 'GOOGLE_PLACES_ERROR',
+        status
+      },
+      sampleData: []
+    }
+  }
 }
 
 export async function fetchRestaurants ({ location, radius, keyword }) {
