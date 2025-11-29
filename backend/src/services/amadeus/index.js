@@ -473,6 +473,58 @@ async function searchHotelOffersV3 ({
     })
   }
 
+  const parsedCheckIn = new Date(checkInDate)
+  const parsedCheckOut = new Date(checkOutDate)
+  if (Number.isNaN(parsedCheckIn.getTime()) || Number.isNaN(parsedCheckOut.getTime())) {
+    return buildFallbackResult({
+      message: '체크인/체크아웃 날짜를 해석하지 못했습니다. 날짜를 다시 입력해 주세요.',
+      reason: 400,
+      status: 400,
+      cityCode: normalizedCityCodeInput || null,
+      checkInDate,
+      checkOutDate
+    })
+  }
+
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const maxDate = new Date(today)
+  maxDate.setFullYear(today.getFullYear() + 1)
+  const maxDateString = maxDate.toISOString().slice(0, 10)
+
+  if (parsedCheckIn < today) {
+    return buildFallbackResult({
+      message: '체크인 날짜는 오늘 이후여야 합니다.',
+      reason: 400,
+      status: 400,
+      cityCode: normalizedCityCodeInput || null,
+      checkInDate,
+      checkOutDate
+    })
+  }
+
+  if (parsedCheckOut <= parsedCheckIn) {
+    return buildFallbackResult({
+      message: '체크아웃 날짜는 체크인 이후 날짜로 설정해 주세요.',
+      reason: 400,
+      status: 400,
+      cityCode: normalizedCityCodeInput || null,
+      checkInDate,
+      checkOutDate
+    })
+  }
+
+  if (parsedCheckIn > maxDate || parsedCheckOut > maxDate) {
+    return buildFallbackResult({
+      message: `체크인/체크아웃 날짜는 오늘로부터 1년(${maxDateString}) 이내로 입력해 주세요.`,
+      reason: 400,
+      status: 400,
+      cityCode: normalizedCityCodeInput || null,
+      checkInDate,
+      checkOutDate
+    })
+  }
+
   const normalizedSort = normalizeSort(sort)
   const params = {
     checkInDate,
