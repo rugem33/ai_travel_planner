@@ -2,51 +2,121 @@ import axios from 'axios'
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions'
 
-export async function buildItinerary (payload) {
-  const { startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems } = payload
+class ItineraryError extends Error {
+  constructor (message, { status = 500, code = 'ITINERARY_ERROR', details = null } = {}) {
+    super(message)
+    this.name = 'ItineraryError'
+    this.status = status
+    this.code = code
+    this.details = details
+  }
+}
 
-  const systemPrompt = `You are an expert travel planner. Create a detailed daily itinerary based on the user's inputs.
-  
-  Rules:
-  1. The itinerary must cover the period from ${startDate} to ${endDate}.
-  2. Respect the user's preferred activity times: ${activityTimes?.start || '09:00'} to ${activityTimes?.end || '18:00'}.
-  3. Include all selected attractions and restaurants. Distribute them logically based on location and opening hours.
-  4. If 'currentItems' is provided, respect the order of items for each day and only recalculate times and transport.
-  5. Insert transport information between locations. Transport modes: 'walking', 'car', 'train', 'subway'. Estimate duration in minutes.
-  6. Return ONLY valid JSON. No markdown formatting.
-  
-  Output Format:
-  {
-    "columns": [
-      {
-        "date": "YYYY-MM-DD",
-        "items": [
-          {
-            "type": "item",
-            "category": "attraction" | "restaurant" | "hotel" | "flight" | "etc",
-            "name": "Place Name",
-            "time": "HH:MM ~ HH:MM",
-            "description": "Short description"
-          },
-          {
-            "type": "transport",
-            "mode": "도보" | "자동차" | "열차" | "지하철",
-            "minutes": 15
-          }
-        ]
-      }
-    ]
-  }`
+function isDateLike (value) {
+  if (typeof value !== 'string' || !value.trim()) return false
+  const parsed = Date.parse(value)
+  return !Number.isNaN(parsed)
+}
 
-  const userContent = JSON.stringify({
-    startDate,
-    endDate,
+function ensureArray (value) {
+  return Array.isArray(value) ? value : []
+}
+
+function sanitizeItems (items) {
+  return ensureArray(items).map(item => ({
+    type: item?.type === 'transport' ? 'transport' : 'item',
+    category: String(item?.category || item?.type || 'etc'),
+    name: String(item?.name || '').slice(0, 120),
+    time: String(item?.time || ''),
+    description: String(item?.description || ''),
+    mode: item?.mode ? String(item.mode) : undefined,
+    minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
+  }))
+}
+
+function buildPrompt ({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems }) {
+  const systemPrompt = `You are an expert travel planner. Create a structured itinerary.
+
+Output rules:
+- Only return valid JSON.
+- Dates must run from ${startDate} to ${endDate}.
+- Use local time 24h format with "HH:MM ~ HH:MM" ranges inside preferred window (${activityTimes.start} - ${activityTimes.end}).
+- Insert transport entries with mode (도보, 자동차, 열차, 지하철) and minutes between each place.
+- If currentItems are provided, keep their order per date and only recalculate times and transport.
+- Do not invent extra days. Avoid markdown.`
+
+  const userContent = {
+    tripWindow: { startDate, endDate },
+    activityTimes,
     flights,
     hotels,
     attractions,
     restaurants,
     currentItems
+  }
+
+  return { systemPrompt, userContent: JSON.stringify(userContent, null, 2) }
+}
+
+function normalizeTimeRange (value) {
+  if (typeof value !== 'string') return ''
+  const compact = value.replace(/\s+/g, ' ').trim()
+  if (compact.includes('~')) return compact
+  return compact
+}
+
+function normalizeColumns (rawColumns) {
+  const columns = []
+  ensureArray(rawColumns).forEach(col => {
+    const date = String(col?.date || '').trim()
+    if (!date) return
+    const items = []
+    ensureArray(col?.items).forEach(it => {
+      if (it?.type === 'transport') {
+        const minutes = Number(it?.minutes)
+        if (!Number.isNaN(minutes)) {
+          items.push({
+            type: 'transport',
+            mode: String(it?.mode || '도보'),
+            minutes
+          })
+        }
+        return
+      }
+      const name = String(it?.name || '').trim()
+      if (!name) return
+      items.push({
+        type: 'item',
+        category: String(it?.category || 'etc'),
+        name,
+        time: normalizeTimeRange(it?.time || ''),
+        description: String(it?.description || '')
+      })
+    })
+
+    columns.push({ date, items })
   })
+  return columns
+}
+
+export async function buildItinerary (payload = {}) {
+  const startDate = payload?.startDate
+  const endDate = payload?.endDate
+  if (!isDateLike(startDate) || !isDateLike(endDate)) {
+    throw new ItineraryError('여행 시작일과 종료일이 필요합니다.', { status: 400, code: 'INVALID_DATE' })
+  }
+
+  const flights = ensureArray(payload?.flights)
+  const hotels = ensureArray(payload?.hotels)
+  const attractions = ensureArray(payload?.attractions)
+  const restaurants = ensureArray(payload?.restaurants)
+  const activityTimes = {
+    start: payload?.activityTimes?.start || '09:00',
+    end: payload?.activityTimes?.end || '18:00'
+  }
+  const currentItems = sanitizeItems(payload?.currentItems)
+
+  const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems })
 
   try {
     const response = await axios.post(
@@ -57,6 +127,9 @@ export async function buildItinerary (payload) {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent }
         ],
+        temperature: 0,
+        seed: 1,
+        top_p: 0.1,
         response_format: { type: 'json_object' }
       },
       {
@@ -67,10 +140,39 @@ export async function buildItinerary (payload) {
       }
     )
 
-    const content = response.data.choices[0].message.content
-    return JSON.parse(content)
+    const content = response?.data?.choices?.[0]?.message?.content
+    if (!content) {
+      throw new ItineraryError('일정 응답이 비어 있습니다.', { status: 502, code: 'EMPTY_RESPONSE', details: response?.data })
+    }
+
+    let parsed
+    try {
+      parsed = JSON.parse(content)
+    } catch (err) {
+      throw new ItineraryError('일정 JSON 해석에 실패했습니다.', { status: 502, code: 'PARSE_ERROR', details: content })
+    }
+
+    const columns = normalizeColumns(parsed.columns || parsed.itinerary || parsed.plan)
+    if (!columns.length) {
+      throw new ItineraryError('생성된 일정이 없습니다.', { status: 502, code: 'NO_ITINERARY' })
+    }
+
+    return {
+      columns,
+      meta: {
+        model: response?.data?.model,
+        createdAt: new Date().toISOString(),
+        usage: response?.data?.usage || null,
+        source: 'openai'
+      }
+    }
   } catch (error) {
-    console.error('OpenAI API Error:', error.response?.data || error.message)
-    throw new Error('일정 생성 중 오류가 발생했습니다.')
+    if (error instanceof ItineraryError) throw error
+
+    const upstream = error?.response?.data
+    const message = upstream?.error?.message || error.message || '일정 생성 중 오류가 발생했습니다.'
+    throw new ItineraryError(message, { status: upstream?.error?.code ? 502 : 500, code: 'UPSTREAM_ERROR', details: upstream })
   }
 }
+
+export { ItineraryError }
