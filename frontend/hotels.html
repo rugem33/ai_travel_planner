@@ -42,8 +42,6 @@
             <label>정렬
               <select id="sort">
                 <option value="ratingDesc">평점 높은순</option>
-                <option value="priceAsc">가격 낮은순</option>
-                <option value="priceDesc">가격 높은순</option>
               </select>
             </label>
           </form>
@@ -59,7 +57,6 @@
                   <th style="width:14%">체크인</th>
                   <th style="width:14%">체크아웃</th>
                   <th style="width:12%">평점</th>
-                  <th style="width:14%; text-align:right">1박 평균가</th>
                   <th></th>
                 </tr>
               </thead>
@@ -121,7 +118,7 @@
           tbody.innerHTML = '';
           const tr = document.createElement('tr');
           const td = document.createElement('td');
-          td.colSpan = 7;
+          td.colSpan = 6;
           td.className = 'muted';
           td.style.textAlign = 'center';
           td.textContent = message;
@@ -176,37 +173,6 @@
           await coordsPromise;
         }
 
-        async function ensureRate(fromCurrency, toCurrency = 'KRW'){
-          const base = String(fromCurrency || 'USD').toUpperCase();
-          const target = String(toCurrency || 'KRW').toUpperCase();
-          window.__FX_RATES__ = window.__FX_RATES__ || {};
-          const key = `${base}_${target}`;
-          if(window.__FX_RATES__[key]) return window.__FX_RATES__[key];
-          try{
-            const res = await fetch(`/api/forex/rate?from=${encodeURIComponent(base)}&to=${encodeURIComponent(target)}`, { headers: { Accept: 'application/json' } });
-            if(res.ok){
-              const payload = await res.json();
-              const r = Number(payload?.data?.rate);
-              if(!isNaN(r) && r > 0){
-                window.__FX_RATES__[key] = r;
-                return r;
-              }
-            }
-          }catch(_){ }
-          window.__FX_RATES__[key] = 1300;
-          return window.__FX_RATES__[key];
-        }
-
-        function diffNights(inDate, outDate){
-          try{
-            const inD = new Date(inDate);
-            const outD = new Date(outDate);
-            const ms = outD - inD;
-            const nights = Math.max(1, Math.round(ms / (24*60*60*1000)));
-            return nights;
-          }catch(_){ return 1; }
-        }
-
         async function getBaseList(options = {}){
           const keyword = (options.keyword || '').trim();
           const sort = options.sort || '';
@@ -248,14 +214,8 @@
               hasSample: sampleItems.length > 0,
               status: payload?.error?.status || null
             };
-            const nights = diffNights(checkInDate, checkOutDate);
             const list = [];
             for(const it of source){
-              const total = Number(it.price) || 0;
-              const currency = String(it.currency || 'USD').toUpperCase();
-              const rate = await ensureRate(currency, 'KRW');
-              const totalKrw = Math.round(total * (isNaN(rate) ? 1 : rate));
-              const perNight = Math.max(0, Math.round(totalKrw / Math.max(1, nights)));
               list.push({
                 id: it.hotelId || it.raw?.hotel?.hotelId || '',
                 name: it.name || '이름 미상',
@@ -263,11 +223,7 @@
                 city: it.city || targetCity || '',
                 checkin: checkInDate,
                 checkout: checkOutDate,
-                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || null),
-                price: perNight,
-                currency,
-                originalTotal: total,
-                nights
+                rating: typeof it.rating === 'number' ? it.rating : (Number(it.raw?.hotel?.rating) || null)
               });
             }
             lastMeta = meta;
@@ -321,10 +277,6 @@
             tr.dataset.checkin = hotel.checkin || '';
             tr.dataset.checkout = hotel.checkout || '';
             tr.dataset.rating = typeof hotel.rating === 'number' ? String(hotel.rating) : '';
-            tr.dataset.price = typeof hotel.price === 'number' ? String(hotel.price) : '';
-            tr.dataset.nights = typeof hotel.nights === 'number' ? String(hotel.nights) : '';
-            tr.dataset.currency = hotel.currency || '';
-            tr.dataset.total = typeof hotel.originalTotal === 'number' ? String(hotel.originalTotal) : '';
             tr._hotelPayload = hotel;
 
             const nameTd = document.createElement('td');
@@ -350,15 +302,6 @@
               ratingTd.textContent = '정보 없음';
             }
             tr.appendChild(ratingTd);
-
-            const priceTd = document.createElement('td');
-            priceTd.style.textAlign = 'right';
-            if(typeof hotel.price === 'number' && !isNaN(hotel.price)){
-              priceTd.textContent = `₩${hotel.price.toLocaleString()}`;
-            }else{
-              priceTd.textContent = '-';
-            }
-            tr.appendChild(priceTd);
 
             const actionTd = document.createElement('td');
             const button = document.createElement('button');
@@ -398,8 +341,7 @@
             updateStatus('');
           }
           const kw = (q.value || '').trim();
-          const mode = sortSel.value;
-          const apiSort = mode === 'ratingDesc' ? 'REVIEW' : 'PRICE';
+          const apiSort = 'REVIEW';
 
           try{
             await loadHotelsIfNeeded(true, { keyword: kw, sort: apiSort });
@@ -410,25 +352,11 @@
           }
 
           let list = apiList.slice();
-          if(mode === 'priceDesc'){
-            list.sort((a, b) => {
-              const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.NEGATIVE_INFINITY;
-              const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.NEGATIVE_INFINITY;
-              return priceB - priceA;
-            });
-          } else if(mode === 'priceAsc'){
-            list.sort((a, b) => {
-              const priceA = (typeof a.price === 'number' && !isNaN(a.price)) ? a.price : Number.POSITIVE_INFINITY;
-              const priceB = (typeof b.price === 'number' && !isNaN(b.price)) ? b.price : Number.POSITIVE_INFINITY;
-              return priceA - priceB;
-            });
-          } else {
-            list.sort((a, b) => {
-              const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
-              const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
-              return ratingB - ratingA;
-            });
-          }
+          list.sort((a, b) => {
+            const ratingA = (typeof a.rating === 'number' && !isNaN(a.rating)) ? a.rating : -1;
+            const ratingB = (typeof b.rating === 'number' && !isNaN(b.rating)) ? b.rating : -1;
+            return ratingB - ratingA;
+          });
 
           render(list);
         }
@@ -448,9 +376,6 @@
             const parts = [];
             if(item.area) parts.push(item.area);
             if(item.checkin && item.checkout) parts.push(`${item.checkin} ~ ${item.checkout}`);
-            if(typeof item.price === 'number' && !isNaN(item.price)){
-              parts.push(`₩${Number(item.price).toLocaleString()}`);
-            }
             meta.textContent = parts.join(' · ') || '정보 없음';
             infoWrap.appendChild(meta);
 
