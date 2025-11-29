@@ -65,6 +65,7 @@
                         </button>
                 </div>
                 </div>
+                <div class="notice" id="itineraryStatus" role="status" aria-live="polite"></div>
                 <div class="list-center">
                 <div class="table-card">
                         <table aria-label="여행 일정" class="plan">
@@ -101,9 +102,11 @@
         const body = document.getElementById('planBody');
         const createBtn = document.getElementById('btnCreate');
         const nextBtn = document.getElementById('itineraryNext');
+        const statusBox = document.getElementById('itineraryStatus');
 
         const state = Traivel.getState();
-        
+        let lastPayload = null;
+
         // 초기 로드
         init();
 
@@ -111,6 +114,7 @@
                 const stored = state.itinerary?.columns;
                 if(Array.isArray(stored) && stored.length > 0){
                         render(stored);
+                        setStatus('이전에 생성한 일정을 불러왔습니다.', 'info');
                 } else {
                         await generateItinerary();
                 }
@@ -119,18 +123,20 @@
         async function generateItinerary(currentItems = null){
                 createBtn.disabled = true;
                 createBtn.textContent = '생성 중...';
-                
+                setStatus('일정을 생성하는 중입니다...', 'info');
+
                 try {
                         const payload = {
-                                startDate: state.search?.departureDate,
-                                endDate: state.search?.arrivalDate,
-                                flights: state.flights || [],
+                                startDate: state.search?.departDate || state.search?.departureDate,
+                                endDate: state.search?.returnDate || state.search?.arrivalDate,
+                                flights: state.flights || state.flight || [],
                                 hotels: state.hotels || [],
                                 attractions: state.attractions || [],
                                 restaurants: state.restaurants || [],
                                 activityTimes: state.activities || {},
                                 currentItems: currentItems
                         };
+                        lastPayload = payload;
 
                         const res = await fetch('/api/travel/itinerary', {
                                 method: 'POST',
@@ -140,16 +146,22 @@
 
                         if(!res.ok) throw new Error(`HTTP ${res.status}`);
                         const json = await res.json();
-                        
+
                         if(json.data && Array.isArray(json.data.columns)){
                                 render(json.data.columns);
-                                saveItinerary(json.data.columns);
+                                saveItinerary(json.data.columns, json.data.meta || null);
+                                setStatus('일정이 생성되었습니다.', 'success');
                         } else {
                                 throw new Error('일정 생성 형식이 올바르지 않습니다.');
                         }
                 } catch(err) {
                         console.error(err);
-                        alert('일정 생성 중 오류가 발생했습니다: ' + err.message);
+                        const fallbackUsed = maybeUseOfflineFallback(currentItems);
+                        setStatus(fallbackUsed
+                                ? '온라인 요청이 실패하여 오프라인 임시 일정으로 표시합니다.'
+                                : `일정 생성 중 오류가 발생했습니다: ${err.message}`,
+                                fallbackUsed ? 'warning' : 'error',
+                                { retry: () => generateItinerary(currentItems || snapshotColumns()) });
                 } finally {
                         createBtn.disabled = false;
                         createBtn.textContent = '생성';
@@ -168,7 +180,7 @@
                         const td = document.createElement('td');
                         td.className = 'col';
                         td.dataset.date = col.date;
-                        
+
                         if(Array.isArray(col.items)){
                                 col.items.forEach(item => {
                                         if(item.type === 'transport'){
@@ -191,6 +203,7 @@
                 el.dataset.category = item.category || 'etc';
                 el.dataset.name = item.name;
                 el.dataset.time = item.time;
+                el.dataset.description = item.description || '';
                 el.innerHTML = `
                         <div class="thumb" aria-hidden="true"></div>
                         <div class="meta">
@@ -305,7 +318,15 @@
                                                 type:'item',
                                                 category: child.dataset.category,
                                                 name: child.dataset.name,
-                                                time: child.dataset.time
+                                                time: child.dataset.time,
+                                                description: child.dataset.description || ''
+                                        });
+                                } else if(child.classList.contains('transport')) {
+                                        const minutes = Number(child.dataset.minutes);
+                                        items.push({
+                                                type:'transport',
+                                                mode: child.dataset.mode,
+                                                minutes: Number.isNaN(minutes) ? undefined : minutes
                                         });
                                 }
                                 // transport는 재생성 시 다시 계산되므로 스냅샷에서 제외하거나 포함해도 무방
@@ -316,10 +337,40 @@
                 return cols;
         }
 
-        function saveItinerary(cols){
+        function saveItinerary(cols, meta = null){
                 const html = document.querySelector('table.plan').outerHTML;
-                Traivel.saveItinerary(cols, html);
+                Traivel.saveItinerary(cols, html, meta);
                 localStorage.setItem('itineraryPlanHTML', html);
+        }
+
+        function setStatus(message, type = 'info', options = {}){
+                if(!statusBox) return;
+                statusBox.textContent = message;
+                statusBox.className = `notice ${type}`;
+                statusBox.innerHTML = '';
+                const span = document.createElement('span');
+                span.textContent = message;
+                statusBox.appendChild(span);
+                if(options.retry){
+                        const btn = document.createElement('button');
+                        btn.className = 'btn ghost';
+                        btn.textContent = '다시 시도';
+                        btn.addEventListener('click', options.retry);
+                        statusBox.appendChild(btn);
+                }
+        }
+
+        function maybeUseOfflineFallback(currentItems){
+                if(typeof Traivel.computeItinerary !== 'function') return false;
+                if(navigator.onLine === false || !lastPayload){
+                        const cols = Traivel.computeItinerary();
+                        if(Array.isArray(cols) && cols.length){
+                                render(cols);
+                                saveItinerary(cols);
+                                return true;
+                        }
+                }
+                return false;
         }
 
         createBtn.addEventListener('click', ()=>{
@@ -329,12 +380,8 @@
 
         nextBtn.addEventListener('click', ()=>{
                 // 현재 상태 저장 후 이동
-                const cols = snapshotColumns(); // 현재 DOM 상태 기준 (transport 제외될 수 있음, 하지만 render된 상태가 중요)
-                // 사실상 마지막 render된 상태가 state에 저장되어 있어야 함.
-                // generateItinerary 성공 시 saveItinerary가 호출되므로, 별도 저장 불필요할 수 있으나 안전장치
-                saveItinerary(cols); // 주의: transport 정보가 누락될 수 있음. 
-                // 정확히는 state.itinerary.columns에 있는 전체 정보를 저장해야 함.
-                // 따라서 generateItinerary 완료 시점에 저장된 데이터를 신뢰.
+                const cols = snapshotColumns();
+                saveItinerary(cols);
         });
 
         });

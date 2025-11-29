@@ -26,8 +26,8 @@
       hotels: [],
       activities: [],
       attractions: [],
-      restaurants: [],
-      itinerary: { generatedAt: null, columns: [], htmlSnapshot: '' }
+    restaurants: [],
+      itinerary: { generatedAt: null, columns: [], htmlSnapshot: '', meta: null }
     };
   }
 
@@ -103,7 +103,8 @@
     itinerary: {
       generatedAt: null,
       columns: [],
-      htmlSnapshot: ''
+      htmlSnapshot: '',
+      meta: null
     },
     user: null
   };
@@ -420,12 +421,13 @@
     return result;
   }
 
-  function saveItinerary(columns, htmlSnapshot){
+  function saveItinerary(columns, htmlSnapshot, meta){
     return setState(prev => {
       prev.itinerary = {
         generatedAt: new Date().toISOString(),
         columns: deepClone(columns),
-        htmlSnapshot: htmlSnapshot || prev.itinerary?.htmlSnapshot || ''
+        htmlSnapshot: htmlSnapshot || prev.itinerary?.htmlSnapshot || '',
+        meta: meta || prev.itinerary?.meta || null
       };
       return prev;
     });

@@ -1,6 +1,6 @@
 import * as amadeusService from '../services/amadeus/index.js'
 import { fetchAttractions, fetchRestaurants, fetchHotelsNearby } from '../services/google/places.js'
-import { buildItinerary } from '../services/openai/itinerary.js'
+import { buildItinerary, ItineraryError } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
 import { connectPostgres } from '../utils/postgres.js'
 
@@ -329,6 +329,12 @@ export async function createItinerary (req, res, next) {
     const itinerary = await buildItinerary(req.body)
     res.json({ data: itinerary })
   } catch (error) {
+    if (error instanceof ItineraryError) {
+      return res.status(error.status).json({
+        error: { message: error.message, code: error.code, details: error.details },
+        data: null
+      })
+    }
     next(error)
   }
 }
