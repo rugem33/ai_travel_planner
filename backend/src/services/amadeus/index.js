@@ -4,6 +4,8 @@ import { getRedisClient } from '../../utils/redis.js'
 const AMA_BASE_URL = 'https://test.api.amadeus.com'
 const TOKEN_CACHE_KEY = 'amadeus_access_token'
 const TOKEN_TTL_SECONDS = 15 * 60
+const AIRPORT_KEYWORD_PATTERN = /^[A-Za-z0-9]{3,10}$/
+const AIRPORT_KEYWORD_COOLDOWN_MS = 5 * 60 * 1000
 // 일부 공항 코드를 해당 도시(아이애타 City Code)로 매핑하는 보조 테이블 (테스트 환경 호텔 404 회피)
 const AIRPORT_TO_CITY_FALLBACK = {
   NRT: 'TYO',
@@ -95,6 +97,31 @@ function buildFallbackResult ({ message, reason, status = 503, cityCode, checkIn
   }
 }
 
+const airportKeywordCooldown = new Map()
+
+function normalizeAirportKeyword (airportCode) {
+  if (typeof airportCode !== 'string') return null
+  const keyword = airportCode.trim().toUpperCase()
+  if (!keyword || !AIRPORT_KEYWORD_PATTERN.test(keyword)) return null
+  return keyword
+}
+
+function isKeywordUnderCooldown (keyword) {
+  const expiresAt = airportKeywordCooldown.get(keyword)
+  if (!expiresAt) return false
+  if (Date.now() > expiresAt) {
+    airportKeywordCooldown.delete(keyword)
+    return false
+  }
+  return true
+}
+
+function startKeywordCooldown (keyword, reason) {
+  const expiresAt = Date.now() + AIRPORT_KEYWORD_COOLDOWN_MS
+  airportKeywordCooldown.set(keyword, expiresAt)
+  console.warn('airport keyword added to cooldown', { keyword, reason, until: new Date(expiresAt).toISOString() })
+}
+
 function unwrapHotelResult (result) {
   if (Array.isArray(result)) {
     return { data: result, error: null, sampleData: [] }
@@ -141,29 +168,50 @@ async function getAccessToken () {
  * @returns {Promise<Array<{code:string,name:string,city:string,country?:string}>>}
  */
 export async function searchAirports ({ keyword, subType = 'AIRPORT', pageLimit = 20 } = {}) {
-  if (!keyword || String(keyword).trim().length < 2) {
+  const normalizedKeyword = normalizeAirportKeyword(keyword)
+  if (!normalizedKeyword) {
+    console.warn('searchAirports skipped due to invalid keyword', { keyword })
+    return []
+  }
+  if (isKeywordUnderCooldown(normalizedKeyword)) {
+    console.warn('searchAirports skipped due to cooldown', { keyword: normalizedKeyword })
     return []
   }
   const token = await getAccessToken()
-  const response = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations`, {
-    headers: { Authorization: `Bearer ${token}` },
-    params: {
-      subType,
-      keyword: String(keyword).trim(),
-      'page[limit]': pageLimit
-    }
-  })
+  try {
+    const response = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations`, {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        subType,
+        keyword: normalizedKeyword,
+        'page[limit]': pageLimit
+      }
+    })
 
-  const list = Array.isArray(response.data?.data) ? response.data.data : []
-  return list
-    .filter(item => item?.iataCode && (item?.name || item?.detailedName))
-    .map(item => ({
-      code: String(item.iataCode).toUpperCase(),
-      name: String(item.name || item.detailedName || '').trim(),
-      city: String(item.address?.cityName || '').trim(),
-      country: String(item.address?.countryName || '').trim(),
-      type: String(item.subType || '').toUpperCase() // AIRPORT | CITY
-    }))
+    const list = Array.isArray(response.data?.data) ? response.data.data : []
+    return list
+      .filter(item => item?.iataCode && (item?.name || item?.detailedName))
+      .map(item => ({
+        code: String(item.iataCode).toUpperCase(),
+        name: String(item.name || item.detailedName || '').trim(),
+        city: String(item.address?.cityName || '').trim(),
+        country: String(item.address?.countryName || '').trim(),
+        type: String(item.subType || '').toUpperCase() // AIRPORT | CITY
+      }))
+  } catch (err) {
+    const status = err?.response?.status
+    if (status === 400) {
+      console.warn('searchAirports 400 BAD_REQUEST', {
+        keyword: normalizedKeyword,
+        data: err?.response?.data,
+        params: err?.config?.params
+      })
+      startKeywordCooldown(normalizedKeyword, status)
+      return []
+    }
+    console.warn('searchAirports failed', err?.message)
+    return []
+  }
 }
 
 export async function fetchFlights ({ origin, destination, departureDate, returnDate, adults }) {
@@ -216,24 +264,42 @@ export async function fetchHotels ({ cityCode, checkInDate, checkOutDate, guests
  * @returns {Promise<{cityCode:string|null, raw?:any}>}
  */
 export async function resolveCityCodeFromAirport (airportCode) {
-  if (!airportCode) return { cityCode: null }
+  const keyword = normalizeAirportKeyword(airportCode)
+  if (!keyword) {
+    console.warn('resolveCityCodeFromAirport skipped due to invalid airport keyword', { airportCode })
+    return { cityCode: null }
+  }
+  if (isKeywordUnderCooldown(keyword)) {
+    console.warn('resolveCityCodeFromAirport skipped due to cooldown', { keyword })
+    return { cityCode: null }
+  }
   const token = await getAccessToken()
   try {
     const res = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations`, {
       headers: { Authorization: `Bearer ${token}` },
       params: {
         subType: 'AIRPORT',
-        keyword: airportCode,
+        keyword,
         'page[limit]': 5
       }
     })
     const list = Array.isArray(res.data?.data) ? res.data.data : []
-    const match = list.find(item => String(item.iataCode).toUpperCase() === String(airportCode).toUpperCase()) || list[0]
+    const match = list.find(item => String(item.iataCode).toUpperCase() === keyword) || list[0]
     const cityCode = match?.address?.cityCode || null
     const lat = match?.geoCode?.latitude ?? null
     const lng = match?.geoCode?.longitude ?? null
     return { cityCode, lat, lng, raw: match }
   } catch (err) {
+    const status = err?.response?.status
+    if (status === 400) {
+      console.warn('resolveCityCodeFromAirport 400 BAD_REQUEST', {
+        keyword,
+        data: err?.response?.data,
+        params: err?.config?.params
+      })
+      startKeywordCooldown(keyword, status)
+      return { cityCode: null }
+    }
     console.warn('resolveCityCodeFromAirport failed', err?.message)
     return { cityCode: null }
   }
@@ -394,15 +460,27 @@ async function searchHotelOffersV3 ({
   sort,
   keyword
 }) {
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/
+  const normalizedCityCodeInput = cityCode ? String(cityCode).toUpperCase() : ''
+  if (!datePattern.test(checkInDate) || !datePattern.test(checkOutDate)) {
+    return buildFallbackResult({
+      message: '체크인/체크아웃 날짜 형식이 올바르지 않습니다. YYYY-MM-DD 형식으로 입력해 주세요.',
+      reason: 400,
+      status: 400,
+      cityCode: normalizedCityCodeInput || null,
+      checkInDate,
+      checkOutDate
+    })
+  }
+
   const normalizedSort = normalizeSort(sort)
   const params = {
     checkInDate,
     checkOutDate,
-    adults,
-    radius: radiusKm
+    adults
   }
 
-  let normalizedCityCode = cityCode ? String(cityCode).toUpperCase() : ''
+  let normalizedCityCode = normalizedCityCodeInput
   let resolvedLat = typeof lat === 'number' ? lat : null
   let resolvedLng = typeof lng === 'number' ? lng : null
 
@@ -414,12 +492,13 @@ async function searchHotelOffersV3 ({
     if (resolvedLng === null && typeof resolved.lng === 'number') resolvedLng = resolved.lng
   }
 
-  if (normalizedCityCode) {
-    params.cityCode = normalizedCityCode
-  }
-  if (typeof resolvedLat === 'number' && typeof resolvedLng === 'number') {
+  const hasCoords = typeof resolvedLat === 'number' && typeof resolvedLng === 'number'
+  if (hasCoords) {
     params.latitude = resolvedLat
     params.longitude = resolvedLng
+    params.radius = radiusKm
+  } else if (normalizedCityCode) {
+    params.cityCode = normalizedCityCode
   }
   if (normalizedSort) {
     params.sort = normalizedSort
@@ -443,7 +522,11 @@ async function searchHotelOffersV3 ({
       }
     } catch (err) {
       const status = err?.response?.status || 500
-      console.warn('searchHotelOffersV3 failed', err?.message)
+      if (status >= 400 && status < 500) {
+        console.warn('searchHotelOffersV3 failed with 4xx', { status, data: err?.response?.data, params })
+      } else {
+        console.warn('searchHotelOffersV3 failed', err?.message)
+      }
       return buildFallbackResult({
         message: '숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
         reason: status,
@@ -529,25 +612,43 @@ export async function unifiedHotelSearchByCoords ({ lat, lng, checkInDate, check
  * @returns {Promise<{code:string|null, latitude:number|null, longitude:number|null}>}
  */
 export async function getAirportCoordinates (airportCode) {
-  if (!airportCode) return { code: null, latitude: null, longitude: null }
+  const keyword = normalizeAirportKeyword(airportCode)
+  if (!keyword) {
+    console.warn('getAirportCoordinates skipped due to invalid airport keyword', { airportCode })
+    return { code: null, latitude: null, longitude: null }
+  }
+  if (isKeywordUnderCooldown(keyword)) {
+    console.warn('getAirportCoordinates skipped due to cooldown', { keyword })
+    return { code: null, latitude: null, longitude: null }
+  }
   const token = await getAccessToken()
   try {
     const res = await axios.get(`${AMA_BASE_URL}/v1/reference-data/locations`, {
       headers: { Authorization: `Bearer ${token}` },
       params: {
         subType: 'AIRPORT',
-        keyword: airportCode,
+        keyword,
         'page[limit]': 5
       }
     })
     const list = Array.isArray(res.data?.data) ? res.data.data : []
-    const match = list.find(item => String(item.iataCode).toUpperCase() === String(airportCode).toUpperCase()) || list[0]
+    const match = list.find(item => String(item.iataCode).toUpperCase() === keyword) || list[0]
     return {
       code: match?.iataCode || null,
       latitude: match?.geoCode?.latitude ?? null,
       longitude: match?.geoCode?.longitude ?? null
     }
   } catch (err) {
+    const status = err?.response?.status
+    if (status === 400) {
+      console.warn('getAirportCoordinates 400 BAD_REQUEST', {
+        keyword,
+        data: err?.response?.data,
+        params: err?.config?.params
+      })
+      startKeywordCooldown(keyword, status)
+      return { code: null, latitude: null, longitude: null }
+    }
     console.warn('getAirportCoordinates failed', err?.message)
     return { code: null, latitude: null, longitude: null }
   }
