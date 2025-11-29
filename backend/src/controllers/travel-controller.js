@@ -4,6 +4,53 @@ import { buildItinerary } from '../services/openai/itinerary.js'
 import airports from '../data/airports.js'
 import { connectPostgres } from '../utils/postgres.js'
 
+const airportCoordinateFallbacks = {
+  ICN: { latitude: 37.4602, longitude: 126.4407 },
+  GMP: { latitude: 37.5585, longitude: 126.7902 },
+  CJU: { latitude: 33.5104, longitude: 126.4913 },
+  PUS: { latitude: 35.1796, longitude: 128.9382 },
+  NRT: { latitude: 35.773, longitude: 140.3929 },
+  HND: { latitude: 35.5494, longitude: 139.7798 }
+}
+
+function resolveAirportFromFallback (airportCode) {
+  const code = String(airportCode || '').trim().toUpperCase()
+  const coords = airportCoordinateFallbacks[code]
+  if (!coords) return null
+  const { latitude, longitude } = coords
+  return (typeof latitude === 'number' && typeof longitude === 'number')
+    ? { latitude, longitude }
+    : null
+}
+
+async function resolveCoordinates ({ airportCode, lat, lng }) {
+  const parsedLat = Number(lat)
+  const parsedLng = Number(lng)
+  let resolvedLat = Number.isNaN(parsedLat) ? null : parsedLat
+  let resolvedLng = Number.isNaN(parsedLng) ? null : parsedLng
+  let attemptedAirportLookup = false
+  let airportLookupError = null
+
+  if ((resolvedLat === null || resolvedLng === null) && airportCode) {
+    attemptedAirportLookup = true
+    const resolved = await amadeusAdapters.getAirportCoordinates(String(airportCode))
+    if (typeof resolved?.latitude === 'number' && typeof resolved?.longitude === 'number') {
+      resolvedLat = resolved.latitude
+      resolvedLng = resolved.longitude
+    } else {
+      const fallback = resolveAirportFromFallback(airportCode)
+      if (fallback) {
+        resolvedLat = fallback.latitude
+        resolvedLng = fallback.longitude
+      } else if (resolved?.error) {
+        airportLookupError = resolved.error
+      }
+    }
+  }
+
+  return { resolvedLat, resolvedLng, attemptedAirportLookup, airportLookupError }
+}
+
 // 테스트에서 주입할 수 있도록 어댑터 레이어를 분리
 export const amadeusAdapters = { ...amadeusService }
 export const googlePlaceAdapters = { fetchHotelsNearby }
@@ -46,20 +93,16 @@ export async function getHotels (req, res, next) {
       })
     }
 
-    const parsedLat = Number(lat)
-    const parsedLng = Number(lng)
-    let resolvedLat = Number.isNaN(parsedLat) ? null : parsedLat
-    let resolvedLng = Number.isNaN(parsedLng) ? null : parsedLng
-
-    if ((resolvedLat === null || resolvedLng === null) && airportCode) {
-      const resolved = await amadeusAdapters.getAirportCoordinates(String(airportCode))
-      if (typeof resolved?.latitude === 'number' && typeof resolved?.longitude === 'number') {
-        resolvedLat = resolved.latitude
-        resolvedLng = resolved.longitude
-      }
-    }
+    const { resolvedLat, resolvedLng, attemptedAirportLookup, airportLookupError } = await resolveCoordinates({ airportCode, lat, lng })
 
     if (resolvedLat === null || resolvedLng === null) {
+      if (attemptedAirportLookup) {
+        return respondWithError({
+          message: airportLookupError?.message || '공항 위치를 조회하지 못했습니다.',
+          reason: airportLookupError?.reason || 'AIRPORT_LOOKUP_FAILED',
+          status: airportLookupError?.status || 502
+        })
+      }
       return res.status(400).json({
         data: [],
         error: {
@@ -106,20 +149,16 @@ export async function getHotelNames (req, res, next) {
       })
     }
 
-    const parsedLat = Number(lat)
-    const parsedLng = Number(lng)
-    let resolvedLat = Number.isNaN(parsedLat) ? null : parsedLat
-    let resolvedLng = Number.isNaN(parsedLng) ? null : parsedLng
-
-    if ((resolvedLat === null || resolvedLng === null) && airportCode) {
-      const resolved = await amadeusAdapters.getAirportCoordinates(String(airportCode))
-      if (typeof resolved?.latitude === 'number' && typeof resolved?.longitude === 'number') {
-        resolvedLat = resolved.latitude
-        resolvedLng = resolved.longitude
-      }
-    }
+    const { resolvedLat, resolvedLng, attemptedAirportLookup, airportLookupError } = await resolveCoordinates({ airportCode, lat, lng })
 
     if (resolvedLat === null || resolvedLng === null) {
+      if (attemptedAirportLookup) {
+        return respondWithError({
+          message: airportLookupError?.message || '공항 위치를 조회하지 못했습니다.',
+          reason: airportLookupError?.reason || 'AIRPORT_LOOKUP_FAILED',
+          status: airportLookupError?.status || 502
+        })
+      }
       return res.json({ data: [] })
     }
 
