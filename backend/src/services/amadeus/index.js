@@ -394,15 +394,27 @@ async function searchHotelOffersV3 ({
   sort,
   keyword
 }) {
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/
+  const normalizedCityCodeInput = cityCode ? String(cityCode).toUpperCase() : ''
+  if (!datePattern.test(checkInDate) || !datePattern.test(checkOutDate)) {
+    return buildFallbackResult({
+      message: '체크인/체크아웃 날짜 형식이 올바르지 않습니다. YYYY-MM-DD 형식으로 입력해 주세요.',
+      reason: 400,
+      status: 400,
+      cityCode: normalizedCityCodeInput || null,
+      checkInDate,
+      checkOutDate
+    })
+  }
+
   const normalizedSort = normalizeSort(sort)
   const params = {
     checkInDate,
     checkOutDate,
-    adults,
-    radius: radiusKm
+    adults
   }
 
-  let normalizedCityCode = cityCode ? String(cityCode).toUpperCase() : ''
+  let normalizedCityCode = normalizedCityCodeInput
   let resolvedLat = typeof lat === 'number' ? lat : null
   let resolvedLng = typeof lng === 'number' ? lng : null
 
@@ -414,12 +426,13 @@ async function searchHotelOffersV3 ({
     if (resolvedLng === null && typeof resolved.lng === 'number') resolvedLng = resolved.lng
   }
 
-  if (normalizedCityCode) {
-    params.cityCode = normalizedCityCode
-  }
-  if (typeof resolvedLat === 'number' && typeof resolvedLng === 'number') {
+  const hasCoords = typeof resolvedLat === 'number' && typeof resolvedLng === 'number'
+  if (hasCoords) {
     params.latitude = resolvedLat
     params.longitude = resolvedLng
+    params.radius = radiusKm
+  } else if (normalizedCityCode) {
+    params.cityCode = normalizedCityCode
   }
   if (normalizedSort) {
     params.sort = normalizedSort
@@ -443,7 +456,11 @@ async function searchHotelOffersV3 ({
       }
     } catch (err) {
       const status = err?.response?.status || 500
-      console.warn('searchHotelOffersV3 failed', err?.message)
+      if (status >= 400 && status < 500) {
+        console.warn('searchHotelOffersV3 failed with 4xx', { status, data: err?.response?.data, params })
+      } else {
+        console.warn('searchHotelOffersV3 failed', err?.message)
+      }
       return buildFallbackResult({
         message: '숙소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
         reason: status,
