@@ -29,6 +29,7 @@ function sanitizeItems (items) {
     name: String(item?.name || '').slice(0, 120),
     time: String(item?.time || ''),
     description: String(item?.description || ''),
+    date: typeof item?.date === 'string' ? item.date : undefined,
     mode: item?.mode ? String(item.mode) : undefined,
     minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
   }))
@@ -99,6 +100,43 @@ function normalizeColumns (rawColumns) {
   return columns
 }
 
+function formatDate (value) {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date?.getTime())) return ''
+  return date.toISOString().slice(0, 10)
+}
+
+function buildRangeColumns (startDate, endDate) {
+  const start = new Date(startDate)
+  const end = new Date(endDate)
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return []
+
+  const columns = []
+  for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    columns.push({ date: formatDate(cursor), items: [] })
+  }
+  return columns
+}
+
+function buildFallbackColumns ({ startDate, endDate, currentItems }) {
+  const grouped = new Map()
+
+  ensureArray(currentItems).forEach(item => {
+    const dateKey = formatDate(item?.date)
+    if (!dateKey) return
+    const { date, ...rest } = item
+    if (!grouped.has(dateKey)) grouped.set(dateKey, [])
+    grouped.get(dateKey).push(rest)
+  })
+
+  if (grouped.size) {
+    return Array.from(grouped.entries()).map(([date, items]) => ({ date, items }))
+  }
+
+  return buildRangeColumns(startDate, endDate)
+}
+
 export async function buildItinerary (payload = {}) {
   const startDate = payload?.startDate
   const endDate = payload?.endDate
@@ -152,9 +190,11 @@ export async function buildItinerary (payload = {}) {
       throw new ItineraryError('일정 JSON 해석에 실패했습니다.', { status: 502, code: 'PARSE_ERROR', details: content })
     }
 
-    const columns = normalizeColumns(parsed.columns || parsed.itinerary || parsed.plan)
+    let columns = normalizeColumns(parsed.columns || parsed.itinerary || parsed.plan)
+    const warnings = []
     if (!columns.length) {
-      throw new ItineraryError('생성된 일정이 없습니다.', { status: 502, code: 'NO_ITINERARY' })
+      warnings.push({ code: 'NO_ITINERARY', message: '모델이 일정을 반환하지 않아 fallback이 적용되었습니다.' })
+      columns = buildFallbackColumns({ startDate, endDate, currentItems })
     }
 
     return {
@@ -163,7 +203,9 @@ export async function buildItinerary (payload = {}) {
         model: response?.data?.model,
         createdAt: new Date().toISOString(),
         usage: response?.data?.usage || null,
-        source: 'openai'
+        source: 'openai',
+        warnings: warnings.length ? warnings : undefined,
+        fallback: warnings.length ? { applied: true, strategy: columns.some(col => col.items?.length) ? 'currentItems' : 'dateRange' } : undefined
       }
     }
   } catch (error) {
