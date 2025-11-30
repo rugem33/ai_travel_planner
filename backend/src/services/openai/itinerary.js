@@ -173,7 +173,7 @@ export async function buildItinerary (payload = {}) {
           { role: 'user', content: userContent }
         ],
         response_format: { type: 'json_object' },
-        max_tokens: 4000
+        max_completion_tokens: 4000
       },
       {
         headers: {
