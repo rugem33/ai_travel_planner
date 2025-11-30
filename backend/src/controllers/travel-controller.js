@@ -326,9 +326,11 @@ export async function getRestaurants (req, res, next) {
 
 export async function createItinerary (req, res, next) {
   try {
+    console.log('[createItinerary] Request received')
     const itinerary = await buildItinerary(req.body)
     res.json({ data: itinerary })
   } catch (error) {
+    console.error('[createItinerary] Error:', error)
     if (error instanceof ItineraryError) {
       return res.status(error.status).json({
         error: { message: error.message, code: error.code, details: error.details },

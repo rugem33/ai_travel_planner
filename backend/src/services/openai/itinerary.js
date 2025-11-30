@@ -113,7 +113,7 @@ function buildRangeColumns (startDate, endDate) {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return []
 
   const columns = []
-  for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+  for (let cursor = new Date(start); cursor <= end; cursor = new Date(cursor.setDate(cursor.getDate() + 1))) {
     columns.push({ date: formatDate(cursor), items: [] })
   }
   return columns
@@ -138,6 +138,10 @@ function buildFallbackColumns ({ startDate, endDate, currentItems }) {
 }
 
 export async function buildItinerary (payload = {}) {
+  if (!process.env.OPENAI_API_KEY) {
+    throw new ItineraryError('OpenAI API Key가 설정되지 않았습니다.', { status: 500, code: 'MISSING_API_KEY' })
+  }
+
   const startDate = payload?.startDate
   const endDate = payload?.endDate
   if (!isDateLike(startDate) || !isDateLike(endDate)) {
@@ -157,17 +161,15 @@ export async function buildItinerary (payload = {}) {
   const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems })
 
   try {
+    console.log('[buildItinerary] Calling OpenAI API...')
     const response = await axios.post(
       OPENAI_API_URL,
       {
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        model: process.env.OPENAI_MODEL || 'gpt-5',
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent }
         ],
-        temperature: 0,
-        seed: 1,
-        top_p: 0.1,
         response_format: { type: 'json_object' }
       },
       {
@@ -209,6 +211,7 @@ export async function buildItinerary (payload = {}) {
       }
     }
   } catch (error) {
+    console.error('[buildItinerary] Error details:', error.response?.data || error.message)
     if (error instanceof ItineraryError) throw error
 
     const upstream = error?.response?.data
