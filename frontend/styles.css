@@ -1058,3 +1058,15 @@ table.plan th {
 
 .td-flex { display: flex; align-items: center; gap: 10px; }
 .attr-thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--accent); }
+
+.form-feedback {
+        margin: 6px 0 0;
+        min-height: 1.2em;
+        color: #b00020;
+        font-size: 0.95rem;
+}
+
+.form-vertical input.is-invalid {
+        border-color: #b00020;
+        box-shadow: 0 0 0 2px rgba(176, 0, 32, 0.1);
+}
