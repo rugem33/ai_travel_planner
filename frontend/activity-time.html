@@ -12,7 +12,7 @@
 <body>
 <header class="site-header">
   <div class="brand"><a href="index.html">TRAIVEL</a></div>
-  <nav class="nav" style="display:none"></nav>
+  <nav class="nav hidden"></nav>
   <div class="auth">
     <a class="btn ghost" href="login.html">로그인</a>
     <a class="btn primary" href="signup.html">회원가입</a>
@@ -39,10 +39,10 @@
         <table class="activity" aria-label="활동시간 설정">
           <thead>
             <tr>
-              <th style="width:18%">일자</th>
-              <th style="width:12%">요일</th>
-              <th style="width:35%">시작시간</th>
-              <th style="width:35%">종료시간</th>
+              <th class="col-act-date">일자</th>
+              <th class="col-act-day">요일</th>
+              <th class="col-act-start">시작시간</th>
+              <th class="col-act-end">종료시간</th>
             </tr>
           </thead>
           <tbody id="activityRows">

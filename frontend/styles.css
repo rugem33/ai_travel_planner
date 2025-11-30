@@ -1070,3 +1070,134 @@ table.plan th {
         border-color: #b00020;
         box-shadow: 0 0 0 2px rgba(176, 0, 32, 0.1);
 }
+
+/* Utility Classes */
+.hidden { display: none !important; }
+.text-right { text-align: right; }
+.text-center { text-align: center; }
+.mt-2 { margin-top: 10px; }
+.mb-3 { margin-bottom: 12px; }
+.mb-6 { margin-bottom: 30px; }
+.stack-gap { gap: 12px; }
+.h3-margin { margin: 0 0 6px; }
+
+/* Table Column Widths */
+.col-airline { width: 14%; }
+.col-flight { width: 18%; }
+.col-route { width: 28%; }
+.col-time { width: 20%; }
+.col-price { width: 20%; }
+
+.col-photo { width: 10%; }
+.col-hotel { width: 26%; }
+.col-area { width: 20%; }
+.col-checkin { width: 16%; }
+.col-checkout { width: 16%; }
+.col-rating { width: 12%; }
+
+.col-attr-name { width: 40%; }
+.col-attr-area { width: 20%; }
+.col-attr-cat { width: 20%; }
+.col-attr-pop { width: 20%; }
+
+/* Thumbnails */
+.hotel-thumb {
+    width: 60px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+.hotel-thumb-placeholder {
+    width: 60px;
+    height: 40px;
+    background-color: #eee;
+    border-radius: 4px;
+}
+.selected-thumb {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 4px;
+    margin-right: 8px;
+}
+.bg-cover-center {
+    background-size: cover;
+    background-position: center;
+}
+
+
+.col-rest-name { width: 40%; }
+.col-rest-area { width: 20%; }
+.col-rest-cat { width: 20%; }
+.col-rest-rating { width: 20%; }
+
+/* Activity Time Columns */
+.col-act-date { width: 18%; }
+.col-act-day { width: 12%; }
+.col-act-start { width: 35%; }
+.col-act-end { width: 35%; }
+
+/* Flex Utilities */
+.d-flex-center { display: flex; align-items: center; }
+
+/* MyPage Tabs */
+.tabs {
+    display: flex;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+}
+.tab-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 8px 16px;
+    border-radius: 8px;
+    transition: all 0.2s;
+}
+.tab-btn:hover {
+    background: rgba(255,255,255,0.05);
+    color: var(--text);
+}
+.tab-btn.active {
+    background: var(--primary);
+    color: #fff;
+}
+
+/* MyPage Filter Bar */
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+    padding: 12px;
+    border-radius: 12px;
+}
+.search-group, .filter-group, .sort-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.input-text, .input-date, .select-box {
+    background: #0e1016;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 8px;
+}
+.w-100 { width: 100%; }
+
+/* Itinerary List Table */
+.itinerary-list th, .itinerary-list td {
+    text-align: center;
+    vertical-align: middle;
+}
+.itinerary-list .btn {
+    margin: 0 2px;
+}
+

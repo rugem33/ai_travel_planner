@@ -2,6 +2,7 @@ import { Router } from 'express'
 import bcrypt from '../utils/bcrypt.js'
 import { connectPostgres } from '../utils/postgres.js'
 import { signToken, verifyToken } from '../utils/token.js'
+import { upload } from '../utils/upload.js'
 
 const router = Router()
 const TOKEN_COOKIE = 'traivel_auth_token'
@@ -19,7 +20,9 @@ function buildProfile (userRow) {
   return {
     id: userRow.id,
     email: userRow.email,
-    nickname: userRow.nickname
+    nickname: userRow.nickname,
+    profileImage: userRow.profile_image || null,
+    introduction: userRow.introduction || ''
   }
 }
 
@@ -119,6 +122,88 @@ router.get('/me', async (req, res) => {
     console.error('Token validation failed', error)
     res.clearCookie(TOKEN_COOKIE, getCookieOptions())
     res.status(401).json({ message: '인증되지 않았습니다.' })
+  }
+})
+
+router.post('/profile-image', upload.single('avatar'), async (req, res) => {
+  const token = req.cookies?.[TOKEN_COOKIE]
+  if (!token) {
+    return res.status(401).json({ message: '인증되지 않았습니다.' })
+  }
+
+  if (!req.file) {
+    return res.status(400).json({ message: '이미지 파일이 없습니다.' })
+  }
+
+  try {
+    const payload = verifyToken(token)
+    const client = await connectPostgres()
+    const imageUrl = `/uploads/${req.file.filename}`
+
+    await client.query(
+      'UPDATE users SET profile_image = $1 WHERE id = $2',
+      [imageUrl, payload.id]
+    )
+
+    res.json({ message: '프로필 이미지가 변경되었습니다.', profileImage: imageUrl })
+  } catch (error) {
+    console.error('Profile image upload failed', error)
+    res.status(500).json({ message: '프로필 이미지 변경 중 오류가 발생했습니다.' })
+  }
+})
+
+router.post('/introduction', async (req, res) => {
+  const token = req.cookies?.[TOKEN_COOKIE]
+  if (!token) {
+    return res.status(401).json({ message: '인증되지 않았습니다.' })
+  }
+
+  const { introduction } = req.body
+  if (typeof introduction !== 'string') {
+    return res.status(400).json({ message: '자기소개 내용이 올바르지 않습니다.' })
+  }
+
+  try {
+    const payload = verifyToken(token)
+    const client = await connectPostgres()
+
+    await client.query(
+      'UPDATE users SET introduction = $1 WHERE id = $2',
+      [introduction, payload.id]
+    )
+
+    res.json({ message: '자기소개가 변경되었습니다.', introduction })
+  } catch (error) {
+    console.error('Introduction update failed', error)
+    res.status(500).json({ message: '자기소개 변경 중 오류가 발생했습니다.' })
+  }
+})
+
+router.post('/password', async (req, res) => {
+  const token = req.cookies?.[TOKEN_COOKIE]
+  if (!token) {
+    return res.status(401).json({ message: '인증되지 않았습니다.' })
+  }
+
+  const { password } = req.body
+  if (!password || typeof password !== 'string') {
+    return res.status(400).json({ message: '비밀번호를 입력해 주세요.' })
+  }
+
+  try {
+    const payload = verifyToken(token)
+    const client = await connectPostgres()
+    const passwordHash = await bcrypt.hash(password)
+
+    await client.query(
+      'UPDATE users SET password_hash = $1 WHERE id = $2',
+      [passwordHash, payload.id]
+    )
+
+    res.json({ message: '비밀번호가 변경되었습니다.' })
+  } catch (error) {
+    console.error('Password update failed', error)
+    res.status(500).json({ message: '비밀번호 변경 중 오류가 발생했습니다.' })
   }
 })
 

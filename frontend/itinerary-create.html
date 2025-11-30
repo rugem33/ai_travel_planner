@@ -17,7 +17,7 @@
                 TRAIVEL
                 </a>
         </div>
-        <nav class="nav" style="display:none">
+        <nav class="nav hidden">
         </nav>
         <div class="auth">
                 <a class="btn ghost" href="login.html">
@@ -79,7 +79,7 @@
                         </table>
                 </div>
                 </div>
-                <p class="muted" style="margin-top:10px">
+                <p class="muted mt-2">
                 ※ 드래그&드롭으로 위치를 바꾸면 해당 순서가 고정되며, 생성 버튼 클릭 시 고정된 순서를 유지한 채 시간과 이동 경로를 재계산합니다.
                 </p>
         </section>
@@ -135,7 +135,8 @@
                                                 time: item?.time || '',
                                                 description: item?.description || '',
                                                 mode: item?.mode,
-                                                minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes)
+                                                minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes),
+                                                image: item?.image || item?.imageUrl || ''
                                         }))
                                         .filter(it => it.type === 'transport' ? typeof it.minutes === 'number' : !!it.name)
                                         : []
@@ -250,8 +251,13 @@
                 el.dataset.name = item.name;
                 el.dataset.time = item.time;
                 el.dataset.description = item.description || '';
+                
+                // 이미지 URL 안전하게 처리
+                const safeUrl = (item.image || '').replace(/'/g, "%27");
+                const imgStyle = safeUrl ? `style="background-image: url('${safeUrl}');"` : '';
+                
                 el.innerHTML = `
-                        <div class="thumb" aria-hidden="true"></div>
+                        <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
                         <div class="meta">
                                 <div class="cat">${item.category || '기타'}</div>
                                 <div class="name">${item.name}</div>

@@ -17,7 +17,7 @@
 		TRAIVEL
 		</a>
 	</div>
-	<nav class="nav" style="display:none">
+	<nav class="nav hidden">
 	</nav>
 	<div class="auth">
 		<a class="btn ghost" href="login.html">
@@ -144,7 +144,7 @@
                 </div>
                 </div>
                 <div class="list-center">
-                <div class="alert warning" id="attrStatus" style="display:none">
+                <div class="alert warning hidden" id="attrStatus">
                         <div id="attrStatusMsg">관광지 데이터를 불러오고 있습니다...</div>
                         <div class="alert-actions">
                                 <button class="btn" id="attrRetry" type="button">다시 시도</button>
@@ -155,16 +155,16 @@
                         <table aria-label="관광지 목록" class="attractions">
                         <thead>
                                 <tr>
-                                <th style="width:40%">
+                                <th class="col-attr-name">
 					관광지
 				</th>
-				<th style="width:20%">
+				<th class="col-attr-area">
 					지역
 				</th>
-				<th style="width:20%">
+				<th class="col-attr-cat">
 					카테고리
 				</th>
-				<th style="width:20%; text-align:right">
+				<th class="col-attr-pop text-right">
 					인기도
 				</th>
 				<th>
@@ -240,13 +240,13 @@
 
         function updateStatus(){
                 if(!statusState.message){
-                        statusBox.style.display = 'none';
+                        statusBox.classList.add('hidden');
                         return;
                 }
-                statusBox.style.display = '';
+                statusBox.classList.remove('hidden');
                 statusMsg.textContent = statusState.message;
-                retryBtn.style.display = statusState.canRetry ? '' : 'none';
-                sampleBtn.style.display = statusState.canSample ? '' : 'none';
+                retryBtn.classList.toggle('hidden', !statusState.canRetry);
+                sampleBtn.classList.toggle('hidden', !statusState.canSample);
         }
 
         function setStatus(message, options = {}){
@@ -361,7 +361,7 @@
                 tbody.innerHTML = '';
                 if(!list.length){
                         const tr = document.createElement('tr');
-                        tr.innerHTML = `<td colspan="5" class="muted" style="text-align:center">표시할 관광지가 없습니다.</td>`;
+                        tr.innerHTML = `<td colspan="5" class="muted text-center">표시할 관광지가 없습니다.</td>`;
                         tbody.appendChild(tr);
                         return;
                 }
@@ -372,6 +372,7 @@
                         tr.dataset.category = item.category;
                         tr.dataset.popular = item.popular;
                         tr.dataset.smoking = item.smoking;
+                        if(item.imageUrl) tr.dataset.imageUrl = item.imageUrl;
                         
                         const imgTag = item.imageUrl 
                                 ? `<img src="${item.imageUrl}" alt="${item.name}" class="attr-thumb">` 
@@ -381,7 +382,7 @@
                                 <td><div class="td-flex">${imgTag}<span>${item.name}</span></div></td>
                                 <td>${item.area}</td>
                                 <td>${item.category}</td>
-                                <td style="text-align:right">${item.popular}</td>
+                                <td class="text-right">${item.popular}</td>
                                 <td><button class="btn primary select-attr" type="button">선택</button></td>`;
                         tbody.appendChild(tr);
                 });
@@ -416,10 +417,14 @@
                 selectedList.innerHTML = '';
                 selected.forEach(item => {
                         const li = document.createElement('li');
+                        const imgTag = item.imageUrl ? `<img src="${item.imageUrl}" alt="${item.name}" class="selected-thumb">` : '';
                         li.innerHTML = `
-                                <div>
-                                        <strong>${item.name}</strong>
-                                        <span class="muted">${item.area} · ${item.category}</span>
+                                <div class="d-flex-center">
+                                        ${imgTag}
+                                        <div>
+                                                <strong>${item.name}</strong>
+                                                <div class="muted">${item.area} · ${item.category}</div>
+                                        </div>
                                 </div>
                                 <button class="btn ghost" data-name="${item.name}" type="button">삭제</button>`;
                         selectedList.appendChild(li);
@@ -435,7 +440,8 @@
                         name: tr.dataset.name,
                         area: tr.dataset.area,
                         category: tr.dataset.category,
-                        popular: Number(tr.dataset.popular)
+                        popular: Number(tr.dataset.popular),
+                        imageUrl: tr.dataset.imageUrl || null
                 };
                 Traivel.pushToList('attractions', attraction, item => item.name === attraction.name);
                 syncSelected();

@@ -113,6 +113,28 @@
       if(response.ok){
         const data = await response.json()
         currentUser = data.user || null
+        
+        // 마이페이지 프로필 이미지 업데이트
+        const avatarImg = document.getElementById('avatarImg')
+        if (avatarImg && currentUser && currentUser.profileImage) {
+          avatarImg.src = currentUser.profileImage
+        }
+
+        // 마이페이지 자기소개 업데이트
+        const introText = document.getElementById('introText')
+        if (introText && currentUser && currentUser.introduction) {
+          introText.value = currentUser.introduction
+        }
+
+        // 마이페이지 정보 업데이트
+        const infoId = document.getElementById('infoId')
+        const infoNickname = document.getElementById('infoNickname')
+        const infoEmail = document.getElementById('infoEmail')
+        if(currentUser){
+          if(infoId) infoId.textContent = currentUser.id
+          if(infoNickname) infoNickname.textContent = currentUser.nickname
+          if(infoEmail) infoEmail.textContent = currentUser.email
+        }
       } else {
         currentUser = null
       }

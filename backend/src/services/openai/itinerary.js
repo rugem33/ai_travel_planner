@@ -36,6 +36,7 @@ function sanitizeCurrentItinerary (columns) {
       locked: item?.locked === true,
       mode: item?.mode ? String(item.mode) : undefined,
       minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
+      // image removed to save tokens
     }))
   }))
 }
@@ -130,7 +131,8 @@ function normalizeColumns (rawColumns) {
         time: normalizeTimeRange(it?.time || ''),
         description: String(it?.description || ''),
         id: typeof it?.id === 'string' ? it.id : undefined,
-        locked: it?.locked === true
+        locked: it?.locked === true,
+        image: it?.image || it?.imageUrl || undefined
       })
     })
 
@@ -226,6 +228,22 @@ export async function buildItinerary (payload = {}) {
     resolvedModel = DEFAULT_OPENAI_MODEL
   }
 
+  // 1. Build Image Map (ID/Name -> Image URL)
+  const imageMap = new Map()
+  const addToMap = (items) => {
+    ensureArray(items).forEach(item => {
+      const img = item.image || item.imageUrl
+      if (img) {
+        if (item.id) imageMap.set(String(item.id), img)
+        if (item.name) imageMap.set(item.name.trim(), img)
+      }
+    })
+  }
+  addToMap(hotels)
+  addToMap(attractions)
+  addToMap(restaurants)
+  ensureArray(payload?.currentItems).forEach(col => addToMap(col.items))
+
   const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems })
 
   try {
@@ -281,6 +299,21 @@ export async function buildItinerary (payload = {}) {
       warnings.push({ code: 'NO_ITINERARY', message: '모델이 일정을 반환하지 않아 fallback이 적용되었습니다.' })
       columns = buildFallbackColumns({ startDate, endDate, currentItems })
     }
+
+    // 2. Restore Images
+    columns.forEach(col => {
+      if (Array.isArray(col.items)) {
+        col.items.forEach(item => {
+          if (!item.image) {
+            if (item.id && imageMap.has(String(item.id))) {
+              item.image = imageMap.get(String(item.id))
+            } else if (item.name && imageMap.has(item.name.trim())) {
+              item.image = imageMap.get(item.name.trim())
+            }
+          }
+        })
+      }
+    })
 
     return {
       columns,

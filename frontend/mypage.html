@@ -36,32 +36,76 @@
 
   <!-- 우측: 닉네임, 자기소개, 정보 패널 -->
   <section class="mypage-right">
-    <!-- 닉네임: 상단 중앙 정렬 -->
-    <div class="nick-row">
-      <div class="pill pill-lg">닉네임</div>
+    <!-- 탭 버튼 -->
+    <div class="tabs mb-3">
+      <button class="tab-btn active" data-target="myInfoSection">내 정보</button>
+      <button class="tab-btn" data-target="myItinerarySection">내 일정 목록</button>
     </div>
 
-    <!-- 자기소개: 닉네임 아래, 입력란 + 버튼 -->
-    <div class="intro-row">
-      <div class="pill pill-md">자기소개</div>
-      <textarea class="intro-text" id="introText" rows="3" placeholder="자기소개를 입력하세요."></textarea>
-      <div class="actions">
-        <button class="btn small" id="introSaveBtn" type="button">자기소개 변경</button>
-      </div>
-    </div>
-
-    <!-- 정보 프레임: 프로필/닉네임/자기소개 아래 배치 -->
-    <section class="panel info-panel">
-      <div class="kv-list">
-        <p><strong>ID :</strong> ~</p>
-        <p><strong>닉네임 :</strong> ~</p>
-        <p><strong>PASSWORD :</strong> ~</p>
+    <!-- 내 정보 섹션 -->
+    <div id="myInfoSection">
+      <!-- 자기소개: 입력란 + 버튼 -->
+      <div class="intro-row">
+        <div class="pill pill-md">자기소개</div>
+        <textarea class="intro-text" id="introText" rows="3" placeholder="자기소개를 입력하세요."></textarea>
         <div class="actions">
-          <button id="btnPwChange" class="btn primary small" type="button">PASSWORD 변경</button>
+          <button class="btn small" id="introSaveBtn" type="button">자기소개 변경</button>
         </div>
-        <p><strong>E-mail :</strong> ~</p>
       </div>
-    </section>
+
+      <!-- 정보 프레임: 프로필/닉네임/자기소개 아래 배치 -->
+      <section class="panel info-panel">
+        <div class="kv-list">
+          <p><strong>ID :</strong> <span id="infoId"></span></p>
+          <p><strong>닉네임 :</strong> <span id="infoNickname"></span></p>
+          <p><strong>E-mail :</strong> <span id="infoEmail"></span></p>
+          <div class="actions mt-2">
+            <button id="btnPwChange" class="btn primary small" type="button">PASSWORD 변경</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 내 일정 목록 섹션 -->
+    <div id="myItinerarySection" class="hidden">
+      <div class="filter-bar mb-3">
+        <div class="search-group">
+          <input type="text" id="itinSearch" placeholder="일정명 검색" class="input-text" />
+          <button id="itinSearchBtn" class="btn primary small">검색</button>
+        </div>
+        <div class="filter-group">
+          <input type="date" id="itinStartDate" class="input-date" />
+          <span>~</span>
+          <input type="date" id="itinEndDate" class="input-date" />
+          <button id="itinFilterBtn" class="btn small">기간 적용</button>
+        </div>
+        <div class="sort-group">
+          <select id="itinSort" class="select-box">
+            <option value="id_desc">일정번호 내림차순</option>
+            <option value="id_asc">일정번호 오름차순</option>
+            <option value="title_asc">일정명 오름차순</option>
+            <option value="title_desc">일정명 내림차순</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <table class="itinerary-list" aria-label="내 일정 목록">
+          <thead>
+            <tr>
+              <th style="width:10%">번호</th>
+              <th style="width:15%">생성일자</th>
+              <th style="width:30%">일정명</th>
+              <th style="width:20%">여행기간</th>
+              <th style="width:25%">관리</th>
+            </tr>
+          </thead>
+          <tbody id="itinListBody">
+            <!-- JS로 렌더링 -->
+          </tbody>
+        </table>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -96,27 +140,76 @@
   </div>
 </div>
 
+<!-- 메모 모달 -->
+<div class="modal-backdrop" id="memoModal" aria-hidden="true" aria-label="메모 수정 모달">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3>메모 수정</h3>
+    <div class="form">
+      <div class="row">
+        <textarea id="memoText" rows="5" placeholder="메모를 입력하세요." class="w-100"></textarea>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" type="button" id="memoCancel">취소</button>
+        <button class="btn primary" type="button" id="memoSave">저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
-// 프로필 이미지 클릭/미리보기 (향후 업로드 연동 대비)
+// 프로필 이미지 클릭/미리보기 및 업로드
 (function(){
   const btn = document.getElementById('avatarBtn');
   const file = document.getElementById('avatarFile');
   const img = document.getElementById('avatarImg');
   btn.addEventListener('click', ()=> file.click());
-  file.addEventListener('change', ()=>{
+  file.addEventListener('change', async ()=>{
     const f = file.files && file.files[0];
     if(!f) return;
-    const url = URL.createObjectURL(f);
-    img.src = url;
+    
+    const formData = new FormData();
+    formData.append('avatar', f);
+
+    try {
+      const res = await fetch('/api/auth/profile-image', {
+        method: 'POST',
+        body: formData
+      });
+      
+      if (!res.ok) throw new Error('이미지 업로드 실패');
+      
+      const json = await res.json();
+      img.src = json.profileImage;
+      alert('프로필 이미지가 변경되었습니다.');
+      
+      // 현재 사용자 정보 갱신 (선택 사항)
+      // window.location.reload(); 
+    } catch (err) {
+      console.error(err);
+      alert('이미지 업로드 중 오류가 발생했습니다.');
+    }
   });
 })();
 
-// 자기소개 변경 (mock)
-document.getElementById('introSaveBtn').addEventListener('click', ()=>{
+// 자기소개 변경
+document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
   const v = document.getElementById('introText').value.trim();
-  if(!v){ alert('자기소개를 입력하세요.'); return; }
-  // TODO: 실제 API 연동
-  alert('자기소개가 저장되었습니다 (mock).');
+  // 빈 문자열도 허용 (삭제)
+  
+  try {
+    const res = await fetch('/api/auth/introduction', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ introduction: v })
+    });
+    
+    if (!res.ok) throw new Error('자기소개 변경 실패');
+    
+    alert('자기소개가 저장되었습니다.');
+  } catch (err) {
+    console.error(err);
+    alert('자기소개 저장 중 오류가 발생했습니다.');
+  }
 });
 
 // PASSWORD 변경 모달
@@ -133,9 +226,10 @@ document.getElementById('introSaveBtn').addEventListener('click', ()=>{
   function close(){ modal.setAttribute('aria-hidden','true'); pw1.value=''; pw2.value=''; err.textContent=''; }
 
   function validate(){
-    const a = pw1.value.trim();
-    const b = pw2.value.trim();
-    if(a.length < 8 || a.length > 20){ err.textContent='비밀번호는 8~20자여야 합니다.'; return false; }
+    const a = pw1.value; 
+    const b = pw2.value;
+    // 조건 제거: 길이 제한 등 삭제, 확인만 일치하면 됨
+    if(!a){ err.textContent='비밀번호를 입력해 주세요.'; return false; }
     if(a !== b){ err.textContent='비밀번호가 일치하지 않습니다.'; return false; }
     err.textContent=''; return true;
   }
@@ -143,14 +237,230 @@ document.getElementById('introSaveBtn').addEventListener('click', ()=>{
   openBtn.addEventListener('click', open);
   cancel.addEventListener('click', close);
   modal.addEventListener('click', (e)=>{ if(e.target === modal) close(); });
-  ok.addEventListener('click', ()=>{
+  ok.addEventListener('click', async ()=>{
     if(!validate()) return;
-    // TODO: 실제 API 연동 자리
-    alert('비밀번호가 변경되었습니다 (mock).');
-    close();
+    
+    try {
+      const res = await fetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pw1.value })
+      });
+      
+      if (!res.ok) throw new Error('비밀번호 변경 실패');
+      
+      alert('비밀번호가 변경되었습니다.');
+      close();
+    } catch (err) {
+      console.error(err);
+      alert('비밀번호 변경 중 오류가 발생했습니다.');
+    }
   });
   [pw1,pw2].forEach(i=> i.addEventListener('input', validate));
   document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && modal.getAttribute('aria-hidden')==='false') close(); });
+})();
+
+// === 내 일정 목록 및 탭 로직 ===
+(function(){
+  const tabs = document.querySelectorAll('.tab-btn');
+  const sections = {
+    myInfoSection: document.getElementById('myInfoSection'),
+    myItinerarySection: document.getElementById('myItinerarySection')
+  };
+  
+  let allItineraries = [];
+  let currentMemoId = null;
+
+  // 탭 전환
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabs.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      
+      const targetId = btn.dataset.target;
+      Object.values(sections).forEach(sec => sec.classList.add('hidden'));
+      sections[targetId].classList.remove('hidden');
+
+      if (targetId === 'myItinerarySection') {
+        loadItineraries();
+      }
+    });
+  });
+
+  // 일정 목록 불러오기
+  async function loadItineraries() {
+    try {
+      const res = await fetch('/api/itinerary/list');
+      if (!res.ok) throw new Error('일정 목록을 불러오지 못했습니다.');
+      allItineraries = await res.json();
+      renderItineraries();
+    } catch (err) {
+      console.error(err);
+      alert('일정 목록 로드 실패: ' + err.message);
+    }
+  }
+
+  // 렌더링 (필터/정렬 적용)
+  function renderItineraries() {
+    const tbody = document.getElementById('itinListBody');
+    const searchVal = document.getElementById('itinSearch').value.trim().toLowerCase();
+    const startDate = document.getElementById('itinStartDate').value;
+    const endDate = document.getElementById('itinEndDate').value;
+    const sortVal = document.getElementById('itinSort').value;
+
+    let list = [...allItineraries];
+
+    // 검색
+    if (searchVal) {
+      list = list.filter(item => item.title.toLowerCase().includes(searchVal));
+    }
+
+    // 기간 필터 (생성일 기준)
+    if (startDate) {
+      list = list.filter(item => new Date(item.created_at) >= new Date(startDate));
+    }
+    if (endDate) {
+      // 종료일은 해당일 23:59:59까지 포함하도록 처리하거나 단순 비교
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      list = list.filter(item => new Date(item.created_at) <= end);
+    }
+
+    // 정렬
+    list.sort((a, b) => {
+      if (sortVal === 'id_desc') return b.id - a.id; // ID는 숫자라고 가정 (DB serial)
+      if (sortVal === 'id_asc') return a.id - b.id;
+      if (sortVal === 'title_asc') return a.title.localeCompare(b.title);
+      if (sortVal === 'title_desc') return b.title.localeCompare(a.title);
+      return 0;
+    });
+
+    tbody.innerHTML = '';
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">등록된 일정이 없습니다.</td></tr>';
+      return;
+    }
+
+    list.forEach((item, index) => {
+      // 번호: 등록 순서 (ID 사용하거나 index 사용. 요구사항: "일정번호는 일정 등록 순서로 부여" -> ID가 적절)
+      // 여행기간: content JSON 파싱
+      let period = '-';
+      try {
+        if (item.content && Array.isArray(item.content.columns) && item.content.columns.length > 0) {
+           const cols = item.content.columns;
+           const start = cols[0].date;
+           const end = cols[cols.length - 1].date;
+           period = `${start} ~ ${end}`;
+        } else if (item.content && item.content.flights) {
+           const f = item.content.flights;
+           if (Array.isArray(f) && f.length > 0) {
+             const start = new Date(f[0].departureTime).toLocaleDateString();
+             const end = f[f.length-1].arrivalTime ? new Date(f[f.length-1].arrivalTime).toLocaleDateString() : start;
+             period = `${start} ~ ${end}`;
+           }
+        }
+      } catch (e) {}
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${item.id}</td>
+        <td>${new Date(item.created_at).toLocaleDateString()}</td>
+        <td class="text-left">${item.title}</td>
+        <td>${period}</td>
+        <td>
+          <button class="btn small ghost btn-memo" data-id="${item.id}">메모</button>
+          <button class="btn small primary btn-detail" data-id="${item.id}">상세</button>
+          <button class="btn small warning btn-delete" data-id="${item.id}">삭제</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // 이벤트 위임 대신 직접 바인딩 (간단히)
+    tbody.querySelectorAll('.btn-memo').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.target.dataset.id;
+        const item = list.find(i => i.id == id);
+        openMemoModal(id, item.memo);
+      });
+    });
+    tbody.querySelectorAll('.btn-detail').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.target.dataset.id;
+        window.open(`share.html?id=${id}`, '_blank');
+      });
+    });
+    tbody.querySelectorAll('.btn-delete').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.target.dataset.id;
+        deleteItinerary(id);
+      });
+    });
+  }
+
+  // 필터/정렬 이벤트
+  document.getElementById('itinSearchBtn').addEventListener('click', renderItineraries);
+  document.getElementById('itinFilterBtn').addEventListener('click', renderItineraries);
+  document.getElementById('itinSort').addEventListener('change', renderItineraries);
+  document.getElementById('itinSearch').addEventListener('keyup', (e) => {
+    if (e.key === 'Enter') renderItineraries();
+  });
+
+  // 메모 모달 로직
+  const memoModal = document.getElementById('memoModal');
+  const memoText = document.getElementById('memoText');
+  
+  function openMemoModal(id, memo) {
+    currentMemoId = id;
+    memoText.value = memo || '';
+    memoModal.setAttribute('aria-hidden', 'false');
+  }
+  
+  function closeMemoModal() {
+    memoModal.setAttribute('aria-hidden', 'true');
+    currentMemoId = null;
+  }
+
+  document.getElementById('memoCancel').addEventListener('click', closeMemoModal);
+  document.getElementById('memoSave').addEventListener('click', async () => {
+    if (!currentMemoId) return;
+    const newMemo = memoText.value;
+    try {
+      const res = await fetch(`/api/itinerary/${currentMemoId}/memo`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ memo: newMemo })
+      });
+      if (!res.ok) throw new Error('메모 저장 실패');
+      
+      alert('메모가 저장되었습니다.');
+      // 로컬 데이터 업데이트
+      const item = allItineraries.find(i => i.id == currentMemoId);
+      if (item) item.memo = newMemo;
+      renderItineraries(); // 다시 렌더링 (메모 내용은 리스트에 안보이지만 데이터는 갱신됨)
+      closeMemoModal();
+    } catch (err) {
+      console.error(err);
+      alert('오류 발생: ' + err.message);
+    }
+  });
+
+  // 삭제 로직
+  async function deleteItinerary(id) {
+    if (!confirm('정말로 이 일정을 삭제하시겠습니까?')) return;
+    try {
+      const res = await fetch(`/api/itinerary/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('삭제 실패');
+      
+      alert('일정이 삭제되었습니다.');
+      allItineraries = allItineraries.filter(i => i.id != id);
+      renderItineraries();
+    } catch (err) {
+      console.error(err);
+      alert('오류 발생: ' + err.message);
+    }
+  }
+
 })();
 </script>
 </body>

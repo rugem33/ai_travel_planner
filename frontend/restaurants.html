@@ -17,7 +17,7 @@
                 TRAIVEL
                 </a>
         </div>
-        <nav class="nav" style="display:none">
+        <nav class="nav hidden">
         </nav>
         <div class="auth">
                 <a class="btn ghost" href="login.html">
@@ -142,16 +142,16 @@
                         <table aria-label="식당 목록" class="restaurants">
                         <thead>
                                 <tr>
-                                <th style="width:40%">
+                                <th class="col-rest-name">
                                         식당
                                 </th>
-                                <th style="width:20%">
+                                <th class="col-rest-area">
                                         지역
                                 </th>
-                                <th style="width:20%">
+                                <th class="col-rest-cat">
                                         카테고리
                                 </th>
-                                <th style="width:20%; text-align:right">
+                                <th class="col-rest-rating text-right">
                                         평점
                                 </th>
                                 <th>
@@ -372,7 +372,7 @@
                                         <div class="area-truncate">${item.area}</div>
                                 </td>
                                 <td>${item.categoryLabel || prettifyCategory(item.category)}</td>
-                                <td style="text-align:right">★ ${Number(item.rating || 0).toFixed(1)}</td>
+                                <td class="text-right">★ ${Number(item.rating || 0).toFixed(1)}</td>
                                 <td><button class="btn primary select-rest" type="button">선택</button></td>`;
                         tbody.appendChild(tr);
                 });

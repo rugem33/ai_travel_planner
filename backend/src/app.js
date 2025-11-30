@@ -13,8 +13,9 @@ const staticRoot = path.resolve(__dirname, '../../frontend')
 
 const corsOrigin = process.env.FRONTEND_ORIGIN || true
 app.use(cors({ origin: corsOrigin, credentials: true }))
-app.use(cookieParser())
+app.use(cookieParser)
 app.use(express.json())
+app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')))
 app.use(express.static(staticRoot))
 
 app.get('/health', (req, res) => {

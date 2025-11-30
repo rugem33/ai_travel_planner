@@ -12,7 +12,7 @@
   <body>
     <header class="site-header">
       <div class="brand"><a href="index.html">TRAIVEL</a></div>
-      <nav class="nav" style="display:none"></nav>
+      <nav class="nav hidden"></nav>
       <div class="auth">
         <a class="btn ghost" href="login.html">로그인</a>
         <a class="btn primary" href="signup.html">회원가입</a>
@@ -56,18 +56,19 @@
             <table aria-label="숙소 목록" class="hotels">
               <thead>
                 <tr>
-                  <th style="width:26%">숙소명</th>
-                  <th style="width:20%">지역</th>
-                  <th style="width:16%">체크인</th>
-                  <th style="width:16%">체크아웃</th>
-                  <th style="width:12%">평점</th>
+                  <th class="col-photo">사진</th>
+                  <th class="col-hotel">숙소명</th>
+                  <th class="col-area">지역</th>
+                  <th class="col-checkin">체크인</th>
+                  <th class="col-checkout">체크아웃</th>
+                  <th class="col-rating">평점</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody id="hotelRows"></tbody>
             </table>
           </div>
-          <p class="muted" id="hotelStatus" style="display:none; margin-top: 8px;"></p>
+          <p class="muted mt-2 hidden" id="hotelStatus"></p>
 
           <!-- 우측: 선택한 숙소 리스트 -->
           <aside class="detail-card" id="hotelDetail">
@@ -127,9 +128,8 @@
           tbody.innerHTML = '';
           const tr = document.createElement('tr');
           const td = document.createElement('td');
-          td.colSpan = 6;
-          td.className = 'muted';
-          td.style.textAlign = 'center';
+          td.colSpan = 7;
+          td.className = 'muted text-center';
           td.textContent = message;
           tr.appendChild(td);
           tbody.appendChild(tr);
@@ -140,12 +140,12 @@
           if(!el) return;
           if(message){
             el.textContent = message;
-            el.style.display = '';
-            el.className = tone === 'error' ? 'muted error' : 'muted';
+            el.classList.remove('hidden');
+            el.className = tone === 'error' ? 'muted mt-2 error' : 'muted mt-2';
           } else {
             el.textContent = '';
-            el.style.display = 'none';
-            el.className = 'muted';
+            el.classList.add('hidden');
+            el.className = 'muted mt-2';
           }
         }
 
@@ -229,6 +229,7 @@
               list.push({
                 id: it.hotelId || it.raw?.hotel?.hotelId || '',
                 name: it.name || '이름 미상',
+                imageUrl: it.imageUrl || it.image || null,
                 area: it.city || targetCity || '',
                 city: it.city || targetCity || '',
                 checkin: checkInDate,
@@ -319,6 +320,20 @@
             tr.dataset.checkout = hotel.checkout || '';
             tr.dataset.rating = typeof hotel.rating === 'number' ? String(hotel.rating) : '';
             tr._hotelPayload = hotel;
+
+            const imgTd = document.createElement('td');
+            if(hotel.imageUrl){
+              const img = document.createElement('img');
+              img.src = hotel.imageUrl;
+              img.alt = hotel.name;
+              img.className = 'hotel-thumb';
+              imgTd.appendChild(img);
+            } else {
+              const placeholder = document.createElement('div');
+              placeholder.className = 'hotel-thumb-placeholder';
+              imgTd.appendChild(placeholder);
+            }
+            tr.appendChild(imgTd);
 
             const nameTd = document.createElement('td');
             nameTd.textContent = hotel.name;
@@ -418,6 +433,15 @@
           selectedList.innerHTML = '';
           selected.forEach(item => {
             const li = document.createElement('li');
+            
+            if(item.imageUrl){
+              const img = document.createElement('img');
+              img.src = item.imageUrl;
+              img.alt = item.name;
+              img.className = 'selected-thumb';
+              li.appendChild(img);
+            }
+
             const infoWrap = document.createElement('div');
             const nameEl = document.createElement('strong');
             nameEl.textContent = item.name;

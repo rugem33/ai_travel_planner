@@ -14,7 +14,7 @@
     <header class="site-header">
       <div class="brand"><a href="index.html">TRAIVEL</a></div>
       <!-- 상단 공용 네비게이션은 이 페이지에서 숨김 -->
-      <nav class="nav" style="display:none"></nav>
+      <nav class="nav hidden"></nav>
       <div class="auth">
         <a class="btn ghost" href="login.html">로그인</a>
         <a class="btn primary" href="signup.html">회원가입</a>
@@ -59,11 +59,11 @@
             <table aria-label="항공편 목록" class="flights">
               <thead>
                 <tr>
-                  <th style="width:14%">항공사</th>
-                  <th style="width:18%">편명</th>
-                  <th style="width:28%">구간</th>
-                  <th style="width:20%">시간</th>
-                  <th style="width:20%; text-align:right">가격</th>
+                  <th class="col-airline">항공사</th>
+                  <th class="col-flight">편명</th>
+                  <th class="col-route">구간</th>
+                  <th class="col-time">시간</th>
+                  <th class="col-price text-right">가격</th>
                   <th></th>
                 </tr>
               </thead>
@@ -75,11 +75,11 @@
           <aside class="detail-card" id="flightDetail" aria-hidden="true">
             <div class="detail-inner">
               <h2 class="h2" id="stepTitle">출발편 선택</h2>
-              <div class="stack" style="gap:12px">
+              <div class="stack stack-gap">
                 <section class="boxed" id="outboundBox">
-                  <h3 class="h3" style="margin:0 0 6px">출발 항공편</h3>
+                  <h3 class="h3 h3-margin">출발 항공편</h3>
                   <div class="empty">미선택</div>
-                  <div class="info" style="display:none">
+                  <div class="info hidden">
                     <p><strong class="airline"></strong> <span class="code muted"></span></p>
                     <p class="route"></p>
                     <p>출발: <span class="depart"></span></p>
@@ -91,9 +91,9 @@
                   </div>
                 </section>
                 <section class="boxed" id="inboundBox">
-                  <h3 class="h3" style="margin:0 0 6px">복귀 항공편</h3>
+                  <h3 class="h3 h3-margin">복귀 항공편</h3>
                   <div class="empty">미선택</div>
-                  <div class="info" style="display:none">
+                  <div class="info hidden">
                     <p><strong class="airline"></strong> <span class="code muted"></span></p>
                     <p class="route"></p>
                     <p>출발: <span class="depart"></span></p>
@@ -207,7 +207,7 @@
               <td>${flight.code}</td>
               <td>${flight.from} → ${flight.to}</td>
               <td>${flight.depart} → ${flight.arrive}</td>
-              <td style="text-align:right">₩${Number(flight.price).toLocaleString()}</td>
+              <td class="text-right">₩${Number(flight.price).toLocaleString()}</td>
               <td><button class="btn primary select-flight" type="button">선택</button></td>
             `;
             tbody.appendChild(tr);

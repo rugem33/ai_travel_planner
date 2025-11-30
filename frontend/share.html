@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TRAIVEL - 공유된 일정</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="script.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand"><a href="index.html">TRAIVEL</a></div>
+  <nav class="nav hidden"></nav>
+  <div class="auth">
+    <a class="btn ghost" href="login.html">로그인</a>
+    <a class="btn primary" href="signup.html">회원가입</a>
+  </div>
+</header>
+
+<main class="container">
+  <section>
+    <h1 class="h1 text-center mb-6" id="planTitle">공유된 일정</h1>
+    <div class="list-center">
+      <div class="table-card">
+        <table class="plan" aria-label="여행 일정">
+          <thead><tr id="dateHeadRow"></tr></thead>
+          <tbody id="planBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>© 2025 TRAIVEL</span>
+    <a href="index.html">홈으로</a>
+  </div>
+</footer>
+
+<script>
+(async function(){
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+  if(!id) {
+    alert('잘못된 접근입니다.');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/itinerary/${id}`);
+    if(!res.ok) throw new Error('일정을 불러올 수 없습니다.');
+    const data = await res.json();
+    
+    document.getElementById('planTitle').textContent = data.title || '공유된 일정';
+    
+    const content = data.content;
+    const columns = content.columns || [];
+    renderColumns(columns);
+  } catch(err) {
+    alert(err.message);
+  }
+
+  function renderColumns(columns){
+    const headRow = document.getElementById('dateHeadRow');
+    const body = document.getElementById('planBody');
+    
+    headRow.innerHTML = '';
+    body.innerHTML = '';
+    const tr = document.createElement('tr');
+    columns.forEach(col => {
+      const th = document.createElement('th');
+      th.textContent = col.date;
+      headRow.appendChild(th);
+
+      const td = document.createElement('td');
+      td.className = 'slot';
+      (col.items || []).forEach(item => {
+        if(item.type === 'transport'){
+          const div = document.createElement('div');
+          div.className = 'transport';
+          div.innerHTML = `<span class="badge">${item.mode}</span><span class="time">${item.minutes}분 이동</span>`;
+          td.appendChild(div);
+        }else{
+          const div = document.createElement('div');
+          div.className = 'item';
+          const url = item.image || item.imageUrl || '';
+          const safeUrl = url.replace(/'/g, "%27");
+          const imgStyle = safeUrl ? `style="background-image: url('${safeUrl}');"` : '';
+          div.innerHTML = `
+            <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
+            <div class="meta">
+              <div class="cat">${item.category}</div>
+              <div class="name">${item.name}</div>
+              <div class="time">${item.time}</div>
+            </div>`;
+          td.appendChild(div);
+        }
+      });
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  }
+})();
+</script>
+</body>
+</html>

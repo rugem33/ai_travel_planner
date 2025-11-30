@@ -134,6 +134,7 @@ cp backend/.env.example backend/.env
 ```bash
 # 최초 실행 또는 이미지/의존성 변경 시
 docker compose up --build
+docker compose up -d --build
 
 # 컨테이너 중지
 docker compose down

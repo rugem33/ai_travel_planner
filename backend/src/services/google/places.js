@@ -6,6 +6,15 @@ const GOOGLE_PLACE_DETAILS_URL = 'https://maps.googleapis.com/maps/api/place/det
 
 function mapPlaceToHotel (place) {
   const location = place?.geometry?.location || {}
+  
+  let imageUrl = null
+  if (Array.isArray(place?.photos) && place.photos.length > 0) {
+    const ref = place.photos[0].photo_reference
+    if (ref) {
+      imageUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${ref}&key=${process.env.GOOGLE_MAPS_API_KEY}`
+    }
+  }
+
   return {
     hotelId: place?.place_id || '',
     name: place?.name || '',
@@ -18,6 +27,7 @@ function mapPlaceToHotel (place) {
     priceLevel: typeof place?.price_level === 'number' ? place.price_level : null,
     price: null,
     currency: null,
+    imageUrl,
     raw: place
   }
 }
