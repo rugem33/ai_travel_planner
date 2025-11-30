@@ -32,6 +32,8 @@ function sanitizeCurrentItinerary (columns) {
       name: String(item?.name || '').slice(0, 120),
       time: String(item?.time || ''),
       description: String(item?.description || ''),
+      id: typeof item?.id === 'string' ? item.id : undefined,
+      locked: item?.locked === true,
       mode: item?.mode ? String(item.mode) : undefined,
       minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
     }))
@@ -39,15 +41,21 @@ function sanitizeCurrentItinerary (columns) {
 }
 
 function buildPrompt ({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems }) {
+  const timeWindowText = activityTimes?.byDate && Object.keys(activityTimes.byDate).length
+    ? 'Use per-day time windows from activityTimes.byDate; if a date is missing, fall back to activityTimes.defaultStart and activityTimes.defaultEnd.'
+    : `Use local time 24h format with "HH:MM ~ HH:MM" ranges inside preferred window (${activityTimes.start} - ${activityTimes.end}).`
+
   const systemPrompt = `You are an expert travel planner. Create a structured itinerary.
 
 Output rules:
 - Only return valid JSON.
 - Dates must run from ${startDate} to ${endDate}.
-- Use local time 24h format with "HH:MM ~ HH:MM" ranges inside preferred window (${activityTimes.start} - ${activityTimes.end}).
+- ${timeWindowText}
+- Respect airport and hotel anchors: the first day always starts at the arrival airport, every middle day starts from the hotel, every day except the last must end back at the hotel, and the final day must finish at the departure airport.
 - Insert transport entries with mode (도보, 자동차, 열차, 지하철) and minutes between each place.
-- If currentItems are provided, keep their order per date and only recalculate times and transport.
+- If currentItems are provided, treat items with "locked": true as fixed anchors; do not reorder or drop them. Preserve provided id fields on all returned items and keep the per-date order exactly as given when locked. Recalculate times and transport while respecting the locked sequence and activity windows.
 - Never use placeholders such as 'etc', '...', or '기타' to shorten the plan; fully list every activity and transport entry for each day.
+- Follow provided activityTimes strictly so start/end times are not earlier than day start or later than day end.
 - Do not invent extra days. Avoid markdown.`
 
   const userContent = {
@@ -57,7 +65,13 @@ Output rules:
     hotels,
     attractions,
     restaurants,
-    currentItems
+    currentItems,
+    travelRules: {
+      firstDayStart: 'airport',
+      middleDaysStart: 'hotel',
+      middleDaysEnd: 'hotel',
+      lastDayEnd: 'airport'
+    }
   }
 
   return { systemPrompt, userContent: JSON.stringify(userContent, null, 2) }
@@ -114,7 +128,9 @@ function normalizeColumns (rawColumns) {
         category: String(it?.category || 'etc'),
         name,
         time: normalizeTimeRange(it?.time || ''),
-        description: String(it?.description || '')
+        description: String(it?.description || ''),
+        id: typeof it?.id === 'string' ? it.id : undefined,
+        locked: it?.locked === true
       })
     })
 
@@ -149,6 +165,42 @@ function buildFallbackColumns ({ startDate, endDate, currentItems }) {
   return columns
 }
 
+function normalizeActivityTimes (input, { startDate, endDate }) {
+  const firstEntry = Array.isArray(input) && input.length ? input[0] : null
+  const defaultStart = input?.start || firstEntry?.start || '09:00'
+  const defaultEnd = input?.end || firstEntry?.end || '18:00'
+
+  if (Array.isArray(input)) {
+    const byDate = {}
+    input.forEach(entry => {
+      const date = typeof entry?.date === 'string' ? entry.date : ''
+      if (!date) return
+      byDate[date] = {
+        start: typeof entry?.start === 'string' && entry.start ? entry.start : defaultStart,
+        end: typeof entry?.end === 'string' && entry.end ? entry.end : defaultEnd
+      }
+    })
+
+    return {
+      start: defaultStart,
+      end: defaultEnd,
+      byDate,
+      defaultStart,
+      defaultEnd,
+      window: { startDate, endDate }
+    }
+  }
+
+  return {
+    start: defaultStart,
+    end: defaultEnd,
+    defaultStart,
+    defaultEnd,
+    byDate: {},
+    window: { startDate, endDate }
+  }
+}
+
 export async function buildItinerary (payload = {}) {
   if (!process.env.OPENAI_API_KEY) {
     throw new ItineraryError('OpenAI API Key가 설정되지 않았습니다.', { status: 500, code: 'MISSING_API_KEY' })
@@ -164,13 +216,15 @@ export async function buildItinerary (payload = {}) {
   const hotels = ensureArray(payload?.hotels)
   const attractions = ensureArray(payload?.attractions)
   const restaurants = ensureArray(payload?.restaurants)
-  const activityTimes = {
-    start: payload?.activityTimes?.start || '09:00',
-    end: payload?.activityTimes?.end || '18:00'
-  }
+  const activityTimes = normalizeActivityTimes(payload?.activityTimes, { startDate, endDate })
   const currentItems = sanitizeCurrentItinerary(payload?.currentItems)
 
-  const resolvedModel = process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL
+  const envModel = typeof process.env.OPENAI_MODEL === 'string' ? process.env.OPENAI_MODEL.trim() : ''
+  let resolvedModel = envModel || DEFAULT_OPENAI_MODEL
+  if (!resolvedModel.includes('4.1')) {
+    console.warn('[buildItinerary] OPENAI_MODEL is not a 4.1 family model. Falling back to gpt-4.1 for itinerary quality.')
+    resolvedModel = DEFAULT_OPENAI_MODEL
+  }
 
   const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems })
 
