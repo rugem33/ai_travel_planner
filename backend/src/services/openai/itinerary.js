@@ -1,6 +1,7 @@
 import axios from 'axios'
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions'
+const DEFAULT_OPENAI_MODEL = 'gpt-5-mini'
 
 class ItineraryError extends Error {
   constructor (message, { status = 500, code = 'ITINERARY_ERROR', details = null } = {}) {
@@ -44,6 +45,7 @@ Output rules:
 - Use local time 24h format with "HH:MM ~ HH:MM" ranges inside preferred window (${activityTimes.start} - ${activityTimes.end}).
 - Insert transport entries with mode (도보, 자동차, 열차, 지하철) and minutes between each place.
 - If currentItems are provided, keep their order per date and only recalculate times and transport.
+- Never use placeholders such as 'etc', '...', or '기타' to shorten the plan; fully list every activity and transport entry for each day.
 - Do not invent extra days. Avoid markdown.`
 
   const userContent = {
@@ -165,12 +167,13 @@ export async function buildItinerary (payload = {}) {
     const response = await axios.post(
       OPENAI_API_URL,
       {
-        model: process.env.OPENAI_MODEL || 'gpt-5',
+        model: process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent }
         ],
-        response_format: { type: 'json_object' }
+        response_format: { type: 'json_object' },
+        max_tokens: 4000
       },
       {
         headers: {
