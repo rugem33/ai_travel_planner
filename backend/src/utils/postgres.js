@@ -25,6 +25,20 @@ export async function connectPostgres () {
   return pool
 }
 
+export async function ensureUsersTable () {
+  const client = await connectPostgres()
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id VARCHAR(50) PRIMARY KEY,
+      email VARCHAR(255) UNIQUE NOT NULL,
+      nickname VARCHAR(100) NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `)
+}
+
 export function getPostgresPool () {
   if (!pool) {
     throw new Error('PostgreSQL pool has not been initialized')

@@ -1,6 +1,6 @@
 import './config/env.js'
 import app from './app.js'
-import { connectPostgres } from './utils/postgres.js'
+import { connectPostgres, ensureUsersTable } from './utils/postgres.js'
 import { connectRedis } from './utils/redis.js'
 
 const PORT = process.env.PORT || 4000
@@ -8,6 +8,7 @@ const PORT = process.env.PORT || 4000
 async function start () {
   try {
     await connectPostgres()
+    await ensureUsersTable()
     await connectRedis()
 
     app.listen(PORT, () => {
