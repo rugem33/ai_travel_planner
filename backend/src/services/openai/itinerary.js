@@ -32,6 +32,8 @@ function sanitizeCurrentItinerary (columns) {
       name: String(item?.name || '').slice(0, 120),
       time: String(item?.time || ''),
       description: String(item?.description || ''),
+      id: typeof item?.id === 'string' ? item.id : undefined,
+      locked: item?.locked === true,
       mode: item?.mode ? String(item.mode) : undefined,
       minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
     }))
@@ -51,7 +53,7 @@ Output rules:
 - ${timeWindowText}
 - Respect airport and hotel anchors: the first day always starts at the arrival airport, every middle day starts from the hotel, every day except the last must end back at the hotel, and the final day must finish at the departure airport.
 - Insert transport entries with mode (도보, 자동차, 열차, 지하철) and minutes between each place.
-- If currentItems are provided, keep their order per date and only recalculate times and transport.
+- If currentItems are provided, treat items with "locked": true as fixed anchors; do not reorder or drop them. Preserve provided id fields on all returned items and keep the per-date order exactly as given when locked. Recalculate times and transport while respecting the locked sequence and activity windows.
 - Never use placeholders such as 'etc', '...', or '기타' to shorten the plan; fully list every activity and transport entry for each day.
 - Follow provided activityTimes strictly so start/end times are not earlier than day start or later than day end.
 - Do not invent extra days. Avoid markdown.`
@@ -126,7 +128,9 @@ function normalizeColumns (rawColumns) {
         category: String(it?.category || 'etc'),
         name,
         time: normalizeTimeRange(it?.time || ''),
-        description: String(it?.description || '')
+        description: String(it?.description || ''),
+        id: typeof it?.id === 'string' ? it.id : undefined,
+        locked: it?.locked === true
       })
     })
 

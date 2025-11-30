@@ -79,7 +79,7 @@
                 </div>
                 </div>
                 <p class="muted" style="margin-top:10px">
-                ※ 드래그&드롭으로 위치를 바꾸고, 생성 버튼 클릭 시 현재 순서를 기반으로 시간을 재계산합니다.
+                ※ 드래그&드롭으로 위치를 바꾸면 해당 순서가 고정되며, 생성 버튼 클릭 시 고정된 순서를 유지한 채 시간과 이동 경로를 재계산합니다.
                 </p>
         </section>
         </main>
@@ -243,6 +243,8 @@
                 const el = document.createElement('div');
                 el.className = 'item draggable-card';
                 el.setAttribute('draggable','true');
+                if(item.locked) el.classList.add('locked');
+                el.dataset.id = item.id;
                 el.dataset.category = item.category || 'etc';
                 el.dataset.name = item.name;
                 el.dataset.time = item.time;
@@ -252,7 +254,7 @@
                         <div class="meta">
                                 <div class="cat">${item.category || '기타'}</div>
                                 <div class="name">${item.name}</div>
-                                <div class="time">${item.time}</div>
+                                <div class="time">${item.time}${item.locked ? ' · 고정' : ''}</div>
                         </div>`;
                 return el;
         }
