@@ -904,10 +904,6 @@ table.plan th {
         padding: 8px;
         min-height: 68px;
 }
-.item.locked {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 1px rgba(74, 106, 255, 0.35);
-}
 .item:active {
         cursor: grabbing
 }

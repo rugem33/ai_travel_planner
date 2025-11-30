@@ -107,8 +107,6 @@
         const state = Traivel.getState();
         let lastPayload = null;
         let currentColumns = [];
-        let lockedAnchors = new Set();
-        let uidSeed = Date.now();
 
         // 초기 로드
         init();
@@ -123,48 +121,25 @@
                 }
         }
 
-        function makeId(){
-                uidSeed += 1;
-                return `it-${uidSeed}-${Math.floor(Math.random() * 1e6)}`;
-        }
-
-        function normalizeColumns(cols, options = {}){
-                const lockedIds = options.lockedIds instanceof Set ? options.lockedIds : new Set();
+        function normalizeColumns(cols){
                 if(!Array.isArray(cols)) return [];
                 return cols
                         .map(col => ({
                                 date: String(col?.date || ''),
                                 items: Array.isArray(col?.items) ? col.items
-                                        .map(item => {
-                                                const baseId = typeof item?.id === 'string' ? item.id : makeId();
-                                                return ({
-                                                        type: item?.type === 'transport' ? 'transport' : 'item',
-                                                        category: item?.category || item?.type || 'etc',
-                                                        name: item?.name || '',
-                                                        time: item?.time || '',
-                                                        description: item?.description || '',
-                                                        mode: item?.mode,
-                                                        minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes),
-                                                        id: baseId,
-                                                        locked: item?.locked === true || lockedIds.has(baseId)
-                                                });
-                                        })
+                                        .map(item => ({
+                                                type: item?.type === 'transport' ? 'transport' : 'item',
+                                                category: item?.category || item?.type || 'etc',
+                                                name: item?.name || '',
+                                                time: item?.time || '',
+                                                description: item?.description || '',
+                                                mode: item?.mode,
+                                                minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes)
+                                        }))
                                         .filter(it => it.type === 'transport' ? typeof it.minutes === 'number' : !!it.name)
                                         : []
                         }))
                         .filter(col => !!col.date);
-        }
-
-        function collectLocked(cols){
-                const set = new Set();
-                cols.forEach(col => {
-                        (col.items || []).forEach(item => {
-                                if(item?.locked && item.id){
-                                        set.add(item.id);
-                                }
-                        });
-                });
-                return set;
         }
 
         async function generateItinerary(currentItems = null){
@@ -216,8 +191,7 @@
         }
 
         function render(cols){
-                currentColumns = normalizeColumns(cols, { lockedIds: lockedAnchors });
-                lockedAnchors = collectLocked(currentColumns);
+                currentColumns = normalizeColumns(cols);
                 headRow.innerHTML = '';
                 body.innerHTML = '';
 
@@ -318,7 +292,7 @@
                 if(!card) return;
                 const date = card.dataset.date;
                 const index = Number(card.dataset.index);
-                dragInfo = { date, index, id: card.dataset.id };
+                dragInfo = { date, index };
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', 'item');
         }
@@ -365,11 +339,8 @@
                 if(!sourceCol || !targetCol) return;
 
                 const sourceItems = sourceCol.items || [];
-                const sourceIdx = sourceItems.findIndex(it => it.id === dragInfo.id);
-                if(sourceIdx < 0) return;
-                const [moved] = sourceItems.splice(sourceIdx, 1);
-                moved.locked = true;
-                if(moved.id) lockedAnchors.add(moved.id);
+                if(dragInfo.index >= sourceItems.length) return;
+                const [moved] = sourceItems.splice(dragInfo.index, 1);
                 const insertAt = Number.isFinite(targetIndex) ? Math.min(Math.max(targetIndex, 0), targetCol.items.length) : targetCol.items.length;
                 targetCol.items.splice(insertAt, 0, moved);
 
