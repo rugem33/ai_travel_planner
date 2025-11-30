@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions'
-const DEFAULT_OPENAI_MODEL = 'gpt-5-mini'
+const DEFAULT_OPENAI_MODEL = 'gpt-4.1'
 
 class ItineraryError extends Error {
   constructor (message, { status = 500, code = 'ITINERARY_ERROR', details = null } = {}) {
@@ -179,6 +179,9 @@ export async function buildItinerary (payload = {}) {
   }
   const currentItems = sanitizeItems(payload?.currentItems)
 
+  const isRegeneration = Boolean(payload?.isRegeneration) || currentItems.length > 0
+  const resolvedModel = process.env.OPENAI_MODEL || (isRegeneration ? 'o3' : DEFAULT_OPENAI_MODEL)
+
   const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems })
 
   try {
@@ -186,7 +189,7 @@ export async function buildItinerary (payload = {}) {
     const response = await axios.post(
       OPENAI_API_URL,
       {
-        model: process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL,
+        model: resolvedModel,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent }
