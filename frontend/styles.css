@@ -853,45 +853,59 @@ table.restaurants th {
 	border-radius: 10px
 }
 table.plan {
-	width: 100%;
-	border-collapse: collapse;
-	table-layout: fixed; /* 날짜가 많아지면 좁아질 수 있음. 필요시 auto로 변경하거나 스크롤 처리 */
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed; /* 날짜가 많아지면 좁아질 수 있음. 필요시 auto로 변경하거나 스크롤 처리 */
 }
 .table-card {
     overflow-x: auto;
 }
 table.plan th, table.plan td {
     min-width: 160px; /* 최소 너비 확보 */
-	padding: 10px;
-	border-bottom: 1px solid var(--border);
-	text-align: left;
-	vertical-align: top
+        padding: 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top
 }
 table.plan th {
-	text-align: center;
-	font-weight: 700
+        text-align: center;
+        font-weight: 700
 }
-.col {
-	min-height: 160px;
-	border: 1px dashed transparent;
-	border-radius: 12px;
-	padding: 6px
+.slot-head {
+        background: #0e1016;
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        text-align: center;
 }
-.col.drop {
-	border-color: var(--accent)
+.slot-head.corner {
+        z-index: 2;
+}
+.slot {
+        min-height: 140px;
+        border: 1px dashed var(--border);
+        border-radius: 12px;
+        padding: 6px;
+        background: #0b0d13;
+        transition: border-color .2s ease, background .2s ease;
+}
+.slot.drop {
+        border-color: var(--accent);
+        background: rgba(74, 106, 255, 0.08);
 }
 .item {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	margin-bottom: 8px;
-	background: #0e1016;
-	border: 1px solid var(--border);
-	border-radius: 10px;
-	padding: 8px
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+        background: #0e1016;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px;
+        min-height: 68px;
 }
 .item:active {
-	cursor: grabbing
+        cursor: grabbing
 }
 .thumb {
 	width: 48px;
@@ -912,28 +926,44 @@ table.plan th {
 	font-weight: 600
 }
 .time {
-	font-size: 12px;
-	opacity: .9
+        font-size: 12px;
+        opacity: .9
 }
 .transport {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	margin: 6px 0 10px 54px;
-	font-size: 12px;
-	opacity: .8;
-	color: var(--muted)
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 4px 0;
+        font-size: 12px;
+        opacity: .9;
+        color: var(--muted);
+        padding: 10px;
+        border: 1px dashed var(--border);
+        border-radius: 10px;
+        background: rgba(255,255,255,0.02)
 }
 .transport .badge {
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	padding: 2px 8px;
-	opacity: .9
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 2px 8px;
+        opacity: .9
 }
 .transport .sep {
-	flex: 1 1 0;
-	height: 1px;
-	background: var(--border)
+        flex: 1 1 0;
+        height: 1px;
+        background: var(--border)
+}
+.placeholder {
+        width: 100%;
+        height: 100%;
+        min-height: 72px;
+        border: 1px dashed var(--border);
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        font-size: 12px;
+        background: rgba(255,255,255,0.02)
 }
 /* Modal */
 .modal-backdrop {
