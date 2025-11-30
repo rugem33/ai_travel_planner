@@ -106,6 +106,7 @@
 
         const state = Traivel.getState();
         let lastPayload = null;
+        let currentColumns = [];
 
         // 초기 로드
         init();
@@ -118,6 +119,27 @@
                 } else {
                         await generateItinerary();
                 }
+        }
+
+        function normalizeColumns(cols){
+                if(!Array.isArray(cols)) return [];
+                return cols
+                        .map(col => ({
+                                date: String(col?.date || ''),
+                                items: Array.isArray(col?.items) ? col.items
+                                        .map(item => ({
+                                                type: item?.type === 'transport' ? 'transport' : 'item',
+                                                category: item?.category || item?.type || 'etc',
+                                                name: item?.name || '',
+                                                time: item?.time || '',
+                                                description: item?.description || '',
+                                                mode: item?.mode,
+                                                minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes)
+                                        }))
+                                        .filter(it => it.type === 'transport' ? typeof it.minutes === 'number' : !!it.name)
+                                        : []
+                        }))
+                        .filter(col => !!col.date);
         }
 
         async function generateItinerary(currentItems = null){
@@ -133,8 +155,8 @@
                                 hotels: state.hotels || [],
                                 attractions: state.attractions || [],
                                 restaurants: state.restaurants || [],
-                                activityTimes: state.activities || {},
-                                currentItems: currentItems
+                                activityTimes: Array.isArray(state.activities) && state.activities.length ? state.activities : (state.activities || {}),
+                                currentItems: currentItems || currentColumns
                         };
                         lastPayload = payload;
 
@@ -169,36 +191,57 @@
         }
 
         function render(cols){
+                currentColumns = normalizeColumns(cols);
                 headRow.innerHTML = '';
                 body.innerHTML = '';
-                const row = document.createElement('tr');
-                cols.forEach(col => {
+
+                const dates = currentColumns.map(col => col.date);
+                const maxItems = Math.max(0, ...currentColumns.map(col => col.items.length));
+                const totalRows = Math.max(maxItems + 1, 1); // 추가 행 하나는 새로운 위치로 드롭용
+
+                const corner = document.createElement('th');
+                corner.className = 'slot-head corner';
+                corner.textContent = '시간/활동';
+                headRow.appendChild(corner);
+
+                dates.forEach(date => {
                         const th = document.createElement('th');
-                        th.textContent = col.date;
+                        th.textContent = date;
                         headRow.appendChild(th);
-
-                        const td = document.createElement('td');
-                        td.className = 'col';
-                        td.dataset.date = col.date;
-
-                        if(Array.isArray(col.items)){
-                                col.items.forEach(item => {
-                                        if(item.type === 'transport'){
-                                                td.appendChild(renderTransport(item));
-                                        } else {
-                                                td.appendChild(renderItem(item));
-                                        }
-                                });
-                        }
-                        attachDnD(td);
-                        row.appendChild(td);
                 });
-                body.appendChild(row);
+
+                for(let rowIdx = 0; rowIdx < totalRows; rowIdx++){
+                        const tr = document.createElement('tr');
+                        const lead = document.createElement('th');
+                        lead.className = 'slot-head';
+                        lead.textContent = rowIdx === totalRows - 1 ? '추가' : `순서 ${rowIdx + 1}`;
+                        tr.appendChild(lead);
+
+                        currentColumns.forEach(col => {
+                                const td = document.createElement('td');
+                                td.className = 'slot';
+                                td.dataset.date = col.date;
+                                td.dataset.index = String(rowIdx);
+                                attachDnD(td);
+
+                                const item = col.items[rowIdx];
+                                if(item){
+                                        const card = item.type === 'transport' ? renderTransport(item) : renderItem(item);
+                                        card.dataset.date = col.date;
+                                        card.dataset.index = String(rowIdx);
+                                        td.appendChild(card);
+                                } else {
+                                        td.appendChild(renderPlaceholder());
+                                }
+                                tr.appendChild(td);
+                        });
+                        body.appendChild(tr);
+                }
         }
 
         function renderItem(item){
                 const el = document.createElement('div');
-                el.className = 'item';
+                el.className = 'item draggable-card';
                 el.setAttribute('draggable','true');
                 el.dataset.category = item.category || 'etc';
                 el.dataset.name = item.name;
@@ -220,121 +263,105 @@
                 el.dataset.mode = info.mode;
                 el.dataset.minutes = info.minutes;
                 el.innerHTML = `
-                        <span class="mode">${info.mode}</span>
+                        <span class="badge">${info.mode}</span>
                         <span class="time">${info.minutes}분 이동</span>`;
                 return el;
         }
 
-        function attachDnD(column){
-                column.addEventListener('dragstart', handleDragStart);
-                column.addEventListener('dragover', handleDragOver);
-                column.addEventListener('dragleave', handleDragLeave);
-                column.addEventListener('drop', handleDrop);
+        function renderPlaceholder(){
+                const el = document.createElement('div');
+                el.className = 'placeholder';
+                el.textContent = '여기에 놓기';
+                return el;
         }
 
-        let dragSrc = null;
+        function attachDnD(cell){
+                cell.addEventListener('dragover', handleDragOver);
+                cell.addEventListener('dragleave', handleDragLeave);
+                cell.addEventListener('drop', handleDrop);
+        }
+
+        let dragInfo = null;
+        body.addEventListener('dragstart', handleDragStart);
+        body.addEventListener('dragend', resetDragState);
+
         function handleDragStart(e){
-                const item = e.target.closest('.item');
-                if(!item) return;
-                dragSrc = item;
+                const card = e.target.closest('.draggable-card');
+                if(!card) return;
+                const date = card.dataset.date;
+                const index = Number(card.dataset.index);
+                dragInfo = { date, index };
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', 'item');
         }
         function handleDragOver(e){
-                if(!dragSrc) return;
+                if(!dragInfo) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
-                
-                const col = e.target.closest('.col');
-                if(col){
-                        col.classList.add('drop');
+                const cell = e.target.closest('.slot');
+                if(cell){
+                        cell.classList.add('drop');
                 }
         }
-        
+
         function handleDragLeave(e){
-                const col = e.target.closest('.col');
-                if(col){
-                        col.classList.remove('drop');
+                const cell = e.target.closest('.slot');
+                if(cell){
+                        cell.classList.remove('drop');
                 }
         }
 
         function handleDrop(e){
-                if(!dragSrc) return;
+                if(!dragInfo) return;
                 e.preventDefault();
-                
-                const col = e.target.closest('.col');
-                if(col) col.classList.remove('drop');
-                
-                // 타겟 컬럼 찾기 (아이템 위 or 컬럼 빈 공간)
-                const targetCol = e.target.closest('.col');
-                if(!targetCol) return;
 
-                const overItem = e.target.closest('.item');
-                
-                // 같은 컬럼 내 이동
-                if(dragSrc.parentElement === targetCol){
-                        if(overItem && overItem !== dragSrc){
-                                const items = Array.from(targetCol.querySelectorAll('.item'));
-                                const srcIndex = items.indexOf(dragSrc);
-                                const targetIndex = items.indexOf(overItem);
-                                if(srcIndex < targetIndex) overItem.after(dragSrc);
-                                else overItem.before(dragSrc);
-                        } else if(!overItem){
-                                // 컬럼의 빈 공간(맨 아래)으로 이동
-                                targetCol.appendChild(dragSrc);
-                        }
-                } else {
-                        // 다른 컬럼으로 이동
-                        if(overItem){
-                                overItem.before(dragSrc);
-                        } else {
-                                targetCol.appendChild(dragSrc);
-                        }
-                }
-                
-                // 이동 후 transport 정보가 꼬일 수 있으므로, 
-                // 해당 컬럼들의 transport 요소를 제거하거나 갱신 필요.
-                // 여기서는 일단 제거하고 '생성' 버튼 클릭 시 재계산 유도
-                cleanupTransport(dragSrc.parentElement); // 원래 컬럼 (이미 이동했으므로 dragSrc.parentElement는 targetCol임)
-                // 이전 부모를 알 수 없으므로, 모든 컬럼의 transport를 정리하는 것이 안전할 수 있음
-                // 하지만 dragSrc는 이미 이동 완료됨.
-                
-                // 간단히 모든 컬럼의 transport 제거 (재계산 필요 알림)
-                document.querySelectorAll('.transport').forEach(el => el.remove());
+                const targetCell = e.target.closest('.slot');
+                if(!targetCell) return;
+                targetCell.classList.remove('drop');
+
+                const targetDate = targetCell.dataset.date;
+                const targetIndex = Number(targetCell.dataset.index);
+                moveItem(targetDate, targetIndex);
         }
 
-        function cleanupTransport(col){
-                if(!col) return;
-                col.querySelectorAll('.transport').forEach(el => el.remove());
+        function resetDragState(){
+                dragInfo = null;
+                document.querySelectorAll('.slot.drop').forEach(cell => cell.classList.remove('drop'));
         }
 
-        function snapshotColumns(){
-                const cols = Array.from(body.querySelectorAll('td.col')).map(col => {
-                        const date = col.dataset.date;
-                        const items = [];
-                        Array.from(col.children).forEach(child => {
-                                if(child.classList.contains('item')){
-                                        items.push({
-                                                type:'item',
-                                                category: child.dataset.category,
-                                                name: child.dataset.name,
-                                                time: child.dataset.time,
-                                                description: child.dataset.description || ''
-                                        });
-                                } else if(child.classList.contains('transport')) {
-                                        const minutes = Number(child.dataset.minutes);
-                                        items.push({
-                                                type:'transport',
-                                                mode: child.dataset.mode,
-                                                minutes: Number.isNaN(minutes) ? undefined : minutes
-                                        });
-                                }
-                                // transport는 재생성 시 다시 계산되므로 스냅샷에서 제외하거나 포함해도 무방
-                                // 여기서는 item 순서가 중요하므로 item만 추출하여 보냄
-                        });
-                        return { date, items };
-                });
-                return cols;
+        function moveItem(targetDate, targetIndex){
+                if(!dragInfo) return;
+                currentColumns = stripTransports(currentColumns);
+                const sourceCol = currentColumns.find(col => col.date === dragInfo.date);
+                const targetCol = currentColumns.find(col => col.date === targetDate);
+                if(!sourceCol || !targetCol) return;
+
+                const sourceItems = sourceCol.items || [];
+                if(dragInfo.index >= sourceItems.length) return;
+                const [moved] = sourceItems.splice(dragInfo.index, 1);
+                const insertAt = Number.isFinite(targetIndex) ? Math.min(Math.max(targetIndex, 0), targetCol.items.length) : targetCol.items.length;
+                targetCol.items.splice(insertAt, 0, moved);
+
+                dragInfo = null;
+                setStatus('순서가 변경되었습니다. 생성 버튼을 눌러 시간을 재계산하세요.', 'warning');
+                render(currentColumns);
+        }
+
+        function stripTransports(cols){
+                return cols.map(col => ({
+                        ...col,
+                        items: (col.items || []).filter(item => item.type !== 'transport')
+                }));
+        }
+
+        function snapshotColumns(options = {}){
+                const stripTransport = options.stripTransport === true;
+                return currentColumns.map(col => ({
+                        date: col.date,
+                        items: (col.items || [])
+                                .filter(item => stripTransport ? item.type !== 'transport' : true)
+                                .map(item => ({ ...item }))
+                }));
         }
 
         function saveItinerary(cols, meta = null){
@@ -374,7 +401,7 @@
         }
 
         createBtn.addEventListener('click', ()=>{
-                const currentLayout = snapshotColumns();
+                const currentLayout = snapshotColumns({ stripTransport: true });
                 generateItinerary(currentLayout);
         });
 
