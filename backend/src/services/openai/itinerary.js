@@ -23,16 +23,18 @@ function ensureArray (value) {
   return Array.isArray(value) ? value : []
 }
 
-function sanitizeItems (items) {
-  return ensureArray(items).map(item => ({
-    type: item?.type === 'transport' ? 'transport' : 'item',
-    category: String(item?.category || item?.type || 'etc'),
-    name: String(item?.name || '').slice(0, 120),
-    time: String(item?.time || ''),
-    description: String(item?.description || ''),
-    date: typeof item?.date === 'string' ? item.date : undefined,
-    mode: item?.mode ? String(item.mode) : undefined,
-    minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
+function sanitizeCurrentItinerary (columns) {
+  return ensureArray(columns).map(col => ({
+    date: String(col?.date || ''),
+    items: ensureArray(col?.items).map(item => ({
+      type: item?.type === 'transport' ? 'transport' : 'item',
+      category: String(item?.category || item?.type || 'etc'),
+      name: String(item?.name || '').slice(0, 120),
+      time: String(item?.time || ''),
+      description: String(item?.description || ''),
+      mode: item?.mode ? String(item.mode) : undefined,
+      minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
+    }))
   }))
 }
 
@@ -127,7 +129,13 @@ function formatDate (value) {
   return date.toISOString().slice(0, 10)
 }
 
-function buildRangeColumns (startDate, endDate) {
+function buildFallbackColumns ({ startDate, endDate, currentItems }) {
+  const columnsMap = new Map()
+  ensureArray(currentItems).forEach(col => {
+    const dateKey = formatDate(col?.date)
+    if (dateKey) columnsMap.set(dateKey, ensureArray(col?.items))
+  })
+
   const start = new Date(startDate)
   const end = new Date(endDate)
 
@@ -135,27 +143,10 @@ function buildRangeColumns (startDate, endDate) {
 
   const columns = []
   for (let cursor = new Date(start); cursor <= end; cursor = new Date(cursor.setDate(cursor.getDate() + 1))) {
-    columns.push({ date: formatDate(cursor), items: [] })
+    const date = formatDate(cursor)
+    columns.push({ date, items: columnsMap.get(date) || [] })
   }
   return columns
-}
-
-function buildFallbackColumns ({ startDate, endDate, currentItems }) {
-  const grouped = new Map()
-
-  ensureArray(currentItems).forEach(item => {
-    const dateKey = formatDate(item?.date)
-    if (!dateKey) return
-    const { date, ...rest } = item
-    if (!grouped.has(dateKey)) grouped.set(dateKey, [])
-    grouped.get(dateKey).push(rest)
-  })
-
-  if (grouped.size) {
-    return Array.from(grouped.entries()).map(([date, items]) => ({ date, items }))
-  }
-
-  return buildRangeColumns(startDate, endDate)
 }
 
 export async function buildItinerary (payload = {}) {
@@ -177,10 +168,9 @@ export async function buildItinerary (payload = {}) {
     start: payload?.activityTimes?.start || '09:00',
     end: payload?.activityTimes?.end || '18:00'
   }
-  const currentItems = sanitizeItems(payload?.currentItems)
+  const currentItems = sanitizeCurrentItinerary(payload?.currentItems)
 
-  const isRegeneration = Boolean(payload?.isRegeneration) || currentItems.length > 0
-  const resolvedModel = process.env.OPENAI_MODEL || (isRegeneration ? 'o3' : DEFAULT_OPENAI_MODEL)
+  const resolvedModel = process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL
 
   const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems })
 
@@ -195,7 +185,7 @@ export async function buildItinerary (payload = {}) {
           { role: 'user', content: userContent }
         ],
         response_format: { type: 'json_object' },
-        max_completion_tokens: 4000
+        max_tokens: 10000
       },
       {
         headers: {
