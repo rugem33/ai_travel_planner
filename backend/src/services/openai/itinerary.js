@@ -61,6 +61,25 @@ Output rules:
   return { systemPrompt, userContent: JSON.stringify(userContent, null, 2) }
 }
 
+function extractChoiceContent (choice = {}) {
+  const message = choice?.message || {}
+
+  if (typeof message.content === 'string' && message.content.trim()) {
+    return { content: message.content.trim(), source: 'content' }
+  }
+
+  const toolArguments = message?.tool_calls?.find(call => call?.function?.arguments)?.function?.arguments
+  if (typeof toolArguments === 'string' && toolArguments.trim()) {
+    return { content: toolArguments.trim(), source: 'tool_call' }
+  }
+
+  if (typeof message.refusal === 'string' && message.refusal.trim()) {
+    return { refusal: message.refusal.trim(), source: 'refusal' }
+  }
+
+  return { content: null, finishReason: choice?.finish_reason }
+}
+
 function normalizeTimeRange (value) {
   if (typeof value !== 'string') return ''
   const compact = value.replace(/\s+/g, ' ').trim()
@@ -183,9 +202,23 @@ export async function buildItinerary (payload = {}) {
       }
     )
 
-    const content = response?.data?.choices?.[0]?.message?.content
+    const choice = response?.data?.choices?.[0]
+    const { content, refusal, finishReason } = extractChoiceContent(choice)
+
+    if (refusal) {
+      throw new ItineraryError('모델이 요청을 거부했습니다.', {
+        status: 502,
+        code: 'MODEL_REFUSAL',
+        details: { refusal, finishReason: finishReason || choice?.finish_reason }
+      })
+    }
+
     if (!content) {
-      throw new ItineraryError('일정 응답이 비어 있습니다.', { status: 502, code: 'EMPTY_RESPONSE', details: response?.data })
+      throw new ItineraryError('일정 응답이 비어 있습니다.', {
+        status: 502,
+        code: 'EMPTY_RESPONSE',
+        details: { finishReason: finishReason || choice?.finish_reason, choice: choice || null }
+      })
     }
 
     let parsed
