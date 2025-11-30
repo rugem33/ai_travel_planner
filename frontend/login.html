@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TRAIVEL</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="auth.js" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -27,13 +28,14 @@
 
 <section class="auth-card">
   <h1 class="h1">LOG IN</h1>
-  <form class="form-vertical">
+  <form class="form-vertical" data-auth-form="login">
     <label>ID
-      <input type="text" placeholder="ID 입력" required />
+      <input id="login-id" name="id" type="text" placeholder="ID 입력" autocomplete="username" required />
     </label>
     <label>PASSWORD
-      <input type="password" placeholder="PASSWORD 입력" required />
+      <input id="login-password" name="password" type="password" placeholder="PASSWORD 입력" autocomplete="current-password" required />
     </label>
+    <p class="form-feedback" id="login-feedback" aria-live="polite"></p>
     <button class="btn primary" type="submit">로그인</button>
   </form>
   <p class="muted">계정이 없으신가요? <a href="signup.html">회원가입</a></p>
