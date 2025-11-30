@@ -2,6 +2,19 @@
   const USERS_KEY = 'traivel.users.v1'
   const CURRENT_USER_KEY = 'traivel.currentUser'
 
+  function readCurrentUser(){
+    try {
+      const raw = localStorage.getItem(CURRENT_USER_KEY)
+      if(raw){
+        const parsed = JSON.parse(raw)
+        if(parsed && typeof parsed === 'object'){
+          return parsed
+        }
+      }
+    } catch(_err) {}
+    return null
+  }
+
   function readUsers(){
     try {
       const raw = localStorage.getItem(USERS_KEY)
@@ -39,6 +52,71 @@
       window.Traivel.setState(state)
     } catch(err) {
       console.warn('traivel auth: failed to sync state', err)
+    }
+  }
+
+  function renderAuth(){
+    const containers = document.querySelectorAll('.auth')
+    if(!containers.length) return
+
+    const currentUser = readCurrentUser()
+    syncTraivelState(currentUser)
+
+    containers.forEach((container) => {
+      container.innerHTML = ''
+
+      if(currentUser){
+        const nickname = document.createElement('span')
+        nickname.className = 'nickname'
+        nickname.textContent = currentUser.nickname || currentUser.id
+
+        const mypageBtn = document.createElement('a')
+        mypageBtn.className = 'btn ghost'
+        mypageBtn.href = 'mypage.html'
+        mypageBtn.textContent = '마이페이지'
+
+        const logoutBtn = document.createElement('button')
+        logoutBtn.className = 'btn'
+        logoutBtn.type = 'button'
+        logoutBtn.dataset.authAction = 'logout'
+        logoutBtn.textContent = '로그아웃'
+        logoutBtn.addEventListener('click', handleLogout)
+
+        container.append(nickname, mypageBtn, logoutBtn)
+      } else {
+        const loginLink = document.createElement('a')
+        loginLink.className = 'btn ghost'
+        loginLink.href = 'login.html'
+        loginLink.textContent = '로그인'
+
+        const signupLink = document.createElement('a')
+        signupLink.className = 'btn primary'
+        signupLink.href = 'signup.html'
+        signupLink.textContent = '회원가입'
+
+        container.append(loginLink, signupLink)
+      }
+    })
+  }
+
+  function handleLogout(event){
+    if(event && typeof event.preventDefault === 'function'){
+      event.preventDefault()
+    }
+
+    setCurrentUser(null)
+    syncTraivelState(null)
+    renderAuth()
+
+    const filename = (window.location.pathname.split('/').pop() || '').toLowerCase()
+    if(filename === 'mypage.html'){
+      window.location.href = 'login.html'
+      return
+    }
+
+    const stayPages = new Set(['', 'index.html', 'login.html', 'signup.html'])
+    if(!stayPages.has(filename)){
+      window.location.href = 'index.html'
     }
   }
 
@@ -98,6 +176,7 @@
 
       users.push({ id, password, email, nickname })
       saveUsers(users)
+      renderAuth()
       alert('회원가입이 완료되었습니다. 로그인 후 이용해 주세요.')
       window.location.href = 'login.html'
     })
@@ -127,12 +206,20 @@
       const currentUser = { id: user.id, email: user.email, nickname: user.nickname }
       setCurrentUser(currentUser)
       syncTraivelState(currentUser)
+      renderAuth()
       window.location.href = 'index.html'
     })
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    renderAuth()
     setupSignup()
     setupLogin()
   })
+
+  window.TraivelAuth = {
+    renderAuth,
+    logout: handleLogout,
+    getCurrentUser: readCurrentUser
+  }
 })()
