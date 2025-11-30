@@ -3,6 +3,7 @@ import cors from 'cors'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import apiRouter from './routes/index.js'
+import { cookieParser } from './utils/cookies.js'
 
 const app = express()
 
@@ -10,7 +11,9 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const staticRoot = path.resolve(__dirname, '../../frontend')
 
-app.use(cors())
+const corsOrigin = process.env.FRONTEND_ORIGIN || true
+app.use(cors({ origin: corsOrigin, credentials: true }))
+app.use(cookieParser())
 app.use(express.json())
 app.use(express.static(staticRoot))
 

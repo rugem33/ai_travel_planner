@@ -1,48 +1,13 @@
 (function(){
-  const USERS_KEY = 'traivel.users.v1'
-  const CURRENT_USER_KEY = 'traivel.currentUser'
-
-  function readCurrentUser(){
-    try {
-      const raw = localStorage.getItem(CURRENT_USER_KEY)
-      if(raw){
-        const parsed = JSON.parse(raw)
-        if(parsed && typeof parsed === 'object'){
-          return parsed
-        }
-      }
-    } catch(_err) {}
-    return null
+  const TOKEN_ENDPOINTS = {
+    signup: '/api/auth/signup',
+    login: '/api/auth/login',
+    logout: '/api/auth/logout',
+    me: '/api/auth/me'
   }
 
-  function readUsers(){
-    try {
-      const raw = localStorage.getItem(USERS_KEY)
-      if(raw){
-        const parsed = JSON.parse(raw)
-        if(Array.isArray(parsed)){
-          return parsed
-        }
-      }
-    } catch(_err) {}
-    return []
-  }
-
-  function saveUsers(users){
-    try {
-      localStorage.setItem(USERS_KEY, JSON.stringify(users))
-    } catch(_err) {}
-  }
-
-  function setCurrentUser(user){
-    try {
-      if(user){
-        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user))
-      } else {
-        localStorage.removeItem(CURRENT_USER_KEY)
-      }
-    } catch(_err) {}
-  }
+  let currentUser = null
+  let loadingSession = false
 
   function syncTraivelState(user){
     if(!window.Traivel || typeof window.Traivel.getState !== 'function') return
@@ -59,11 +24,16 @@
     const containers = document.querySelectorAll('.auth')
     if(!containers.length) return
 
-    const currentUser = readCurrentUser()
-    syncTraivelState(currentUser)
-
     containers.forEach((container) => {
       container.innerHTML = ''
+
+      if(loadingSession){
+        const loading = document.createElement('span')
+        loading.className = 'nickname'
+        loading.textContent = '계정 확인 중...'
+        container.append(loading)
+        return
+      }
 
       if(currentUser){
         const nickname = document.createElement('span')
@@ -99,15 +69,7 @@
     })
   }
 
-  function handleLogout(event){
-    if(event && typeof event.preventDefault === 'function'){
-      event.preventDefault()
-    }
-
-    setCurrentUser(null)
-    syncTraivelState(null)
-    renderAuth()
-
+  function handleRedirectAfterLogout(){
     const filename = (window.location.pathname.split('/').pop() || '').toLowerCase()
     if(filename === 'mypage.html'){
       window.location.href = 'login.html'
@@ -120,9 +82,59 @@
     }
   }
 
+  async function handleLogout(event){
+    if(event && typeof event.preventDefault === 'function'){
+      event.preventDefault()
+    }
+
+    try {
+      await fetch(TOKEN_ENDPOINTS.logout, { method: 'POST', credentials: 'include' })
+    } catch(_err) {
+      // ignore network failures
+    }
+
+    currentUser = null
+    syncTraivelState(null)
+    renderAuth()
+    handleRedirectAfterLogout()
+  }
+
   function setFeedback(el, message){
     if(!el) return
     el.textContent = message || ''
+  }
+
+  async function fetchCurrentUser(){
+    loadingSession = true
+    renderAuth()
+
+    try {
+      const response = await fetch(TOKEN_ENDPOINTS.me, { credentials: 'include' })
+      if(response.ok){
+        const data = await response.json()
+        currentUser = data.user || null
+      } else {
+        currentUser = null
+      }
+    } catch(err) {
+      currentUser = null
+      console.warn('traivel auth: failed to fetch current user', err)
+    } finally {
+      loadingSession = false
+      syncTraivelState(currentUser)
+      renderAuth()
+    }
+  }
+
+  async function requestJson(url, options){
+    const response = await fetch(url, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(options && options.headers) },
+      credentials: 'include'
+    })
+
+    const data = await response.json().catch(() => ({}))
+    return { response, data }
   }
 
   function setupSignup(){
@@ -148,7 +160,7 @@
     passwordInput.addEventListener('input', passwordsMatch)
     confirmInput.addEventListener('input', passwordsMatch)
 
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault()
       setFeedback(feedback, '')
 
@@ -167,18 +179,26 @@
         return
       }
 
-      const users = readUsers()
-      const exists = users.find((user) => user.id === id)
-      if(exists){
-        setFeedback(feedback, '이미 사용 중인 ID입니다. 다른 ID를 입력해 주세요.')
-        return
-      }
+      try {
+        const { response, data } = await requestJson(TOKEN_ENDPOINTS.signup, {
+          method: 'POST',
+          body: JSON.stringify({ id, password, email, nickname })
+        })
 
-      users.push({ id, password, email, nickname })
-      saveUsers(users)
-      renderAuth()
-      alert('회원가입이 완료되었습니다. 로그인 후 이용해 주세요.')
-      window.location.href = 'login.html'
+        if(!response.ok){
+          setFeedback(feedback, data.message || '회원가입에 실패했습니다. 다시 시도해 주세요.')
+          return
+        }
+
+        currentUser = data.user || null
+        syncTraivelState(currentUser)
+        renderAuth()
+        alert('회원가입이 완료되었습니다.')
+        window.location.href = 'index.html'
+      } catch(err) {
+        console.error('signup failed', err)
+        setFeedback(feedback, '회원가입 중 오류가 발생했습니다. 다시 시도해 주세요.')
+      }
     })
   }
 
@@ -189,30 +209,43 @@
     const passwordInput = form.querySelector('#login-password')
     const feedback = form.querySelector('#login-feedback')
 
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault()
       setFeedback(feedback, '')
 
       const id = idInput.value.trim()
       const password = passwordInput.value
-      const users = readUsers()
-      const user = users.find((entry) => entry.id === id && entry.password === password)
 
-      if(!user){
-        setFeedback(feedback, 'ID 또는 PASSWORD가 올바르지 않습니다.')
+      if(!id || !password){
+        setFeedback(feedback, 'ID와 PASSWORD를 모두 입력해 주세요.')
         return
       }
 
-      const currentUser = { id: user.id, email: user.email, nickname: user.nickname }
-      setCurrentUser(currentUser)
-      syncTraivelState(currentUser)
-      renderAuth()
-      window.location.href = 'index.html'
+      try {
+        const { response, data } = await requestJson(TOKEN_ENDPOINTS.login, {
+          method: 'POST',
+          body: JSON.stringify({ id, password })
+        })
+
+        if(!response.ok){
+          setFeedback(feedback, data.message || 'ID 또는 PASSWORD가 올바르지 않습니다.')
+          return
+        }
+
+        currentUser = data.user || null
+        syncTraivelState(currentUser)
+        renderAuth()
+        window.location.href = 'index.html'
+      } catch(err) {
+        console.error('login failed', err)
+        setFeedback(feedback, '로그인 중 오류가 발생했습니다. 다시 시도해 주세요.')
+      }
     })
   }
 
   document.addEventListener('DOMContentLoaded', () => {
     renderAuth()
+    fetchCurrentUser()
     setupSignup()
     setupLogin()
   })
@@ -220,6 +253,6 @@
   window.TraivelAuth = {
     renderAuth,
     logout: handleLogout,
-    getCurrentUser: readCurrentUser
+    getCurrentUser: () => currentUser
   }
 })()
