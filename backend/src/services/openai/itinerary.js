@@ -222,11 +222,7 @@ export async function buildItinerary (payload = {}) {
   const currentItems = sanitizeCurrentItinerary(payload?.currentItems)
 
   const envModel = typeof process.env.OPENAI_MODEL === 'string' ? process.env.OPENAI_MODEL.trim() : ''
-  let resolvedModel = envModel || DEFAULT_OPENAI_MODEL
-  if (!resolvedModel.includes('4.1')) {
-    console.warn('[buildItinerary] OPENAI_MODEL is not a 4.1 family model. Falling back to gpt-4.1 for itinerary quality.')
-    resolvedModel = DEFAULT_OPENAI_MODEL
-  }
+  const resolvedModel = envModel || DEFAULT_OPENAI_MODEL
 
   // 1. Build Image Map (ID/Name -> Image URL)
   const imageMap = new Map()

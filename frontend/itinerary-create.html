@@ -150,10 +150,19 @@
                 setStatus('일정을 생성하는 중입니다...', 'info');
 
                 try {
+                        // flights 변환: state.flight가 객체(outbound, inbound)일 경우 배열로 변환
+                        let flightsArr = [];
+                        if(Array.isArray(state.flights)){
+                                flightsArr = state.flights;
+                        } else if(state.flight && (state.flight.outbound || state.flight.inbound)){
+                                if(state.flight.outbound) flightsArr.push(state.flight.outbound);
+                                if(state.flight.inbound) flightsArr.push(state.flight.inbound);
+                        }
+
                         const payload = {
                                 startDate: state.search?.departDate || state.search?.departureDate,
                                 endDate: state.search?.returnDate || state.search?.arrivalDate,
-                                flights: state.flights || state.flight || [],
+                                flights: flightsArr,
                                 hotels: state.hotels || [],
                                 attractions: state.attractions || [],
                                 restaurants: state.restaurants || [],

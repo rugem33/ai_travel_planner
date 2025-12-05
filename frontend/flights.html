@@ -196,6 +196,7 @@
           list.forEach(flight => {
             const tr = document.createElement('tr');
             tr.dataset.airline = flight.airline;
+            tr.dataset.airlineName = flight.airlineNameKo;
             tr.dataset.code = flight.code;
             tr.dataset.from = flight.from;
             tr.dataset.to = flight.to;
@@ -249,6 +250,7 @@
         function saveFlightToState(kind, tr){
           const data = {
             airline: tr.dataset.airline,
+            airlineName: tr.dataset.airlineName,
             code: tr.dataset.code,
             from: tr.dataset.from,
             to: tr.dataset.to,
@@ -265,18 +267,18 @@
 
         function fillBox(box, data){
           if(!data){
-            box.empty.style.display = '';
-            box.info.style.display = 'none';
+            box.empty.classList.remove('hidden');
+            box.info.classList.add('hidden');
             return;
           }
-          box.airline.textContent = data.airline;
+          box.airline.textContent = data.airlineName || data.airline;
           box.code.textContent = data.code ? `(${data.code})` : '';
           box.route.textContent = `${data.from} → ${data.to}`;
           box.depart.textContent = data.depart;
           box.arrive.textContent = data.arrive;
           box.price.textContent = `₩${Number(data.price).toLocaleString()}`;
-          box.empty.style.display = 'none';
-          box.info.style.display = '';
+          box.empty.classList.add('hidden');
+          box.info.classList.remove('hidden');
         }
 
         function selectFlight(tr){

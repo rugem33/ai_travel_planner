@@ -75,29 +75,43 @@ function mapPlaceToRestaurant (place) {
   const deriveLateNight = () => {
     const hours = place?.opening_hours
     if (hours && Array.isArray(hours.periods)) {
+      // Check if any period overlaps with 22:00 - 04:00
       const late = hours.periods.some(period => {
-        const closeTime = period?.close?.time
-        if (!closeTime) return false
-        const hh = parseInt(closeTime.slice(0, 2), 10)
-        return Number.isFinite(hh) && (hh >= 23 || closeTime === '0000')
+        if (!period.close) return true // 24 hours
+        const openTime = period.open?.time || '0000'
+        const closeTime = period.close.time || '0000'
+        
+        // Case 1: Spans midnight (e.g. 1800 to 0200)
+        if (closeTime < openTime) return true
+        
+        // Case 2: Same day (e.g. 1000 to 2300) -> Closes after 22:00
+        if (closeTime >= '2200') return true
+        
+        // Case 3: Early morning open (e.g. 0300 to 1000) -> Opens before 04:00
+        if (openTime <= '0400') return true
+        
+        return false
       })
       return late ? 'yes' : 'no'
     }
     if (Array.isArray(hours?.weekday_text)) {
-      const late = hours.weekday_text.some(line => /23:|24:|00:/i.test(line))
+      // Fallback to text matching
+      const late = hours.weekday_text.some(line => /22:|23:|24:|00:|01:|02:|03:|04:/i.test(line))
       return late ? 'yes' : 'no'
     }
-    if (Array.isArray(types) && types.includes('night_club')) return 'yes'
+    if (Array.isArray(types) && (types.includes('night_club') || types.includes('bar') || types.includes('casino'))) return 'yes'
     return 'unknown'
   }
 
   const deriveSmoking = () => {
+    // Google Places API does not provide a direct smoking attribute.
+    // We infer it from types or if explicitly available in attributes (rare).
     const attrs = place?.attributes || {}
     if (typeof attrs.smoking_allowed === 'boolean') {
       return attrs.smoking_allowed ? 'yes' : 'no'
     }
     if (Array.isArray(types)) {
-      if (types.includes('bar') || types.includes('cafe')) return 'unknown'
+      if (types.includes('night_club') || types.includes('casino') || types.includes('bar')) return 'yes'
     }
     return 'unknown'
   }
