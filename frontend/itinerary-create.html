@@ -225,7 +225,7 @@
                         const tr = document.createElement('tr');
                         const lead = document.createElement('th');
                         lead.className = 'slot-head';
-                        lead.textContent = rowIdx === totalRows - 1 ? '추가' : `순서 ${rowIdx + 1}`;
+                        lead.textContent = deriveRowLabel(rowIdx, totalRows);
                         tr.appendChild(lead);
 
                         currentColumns.forEach(col => {
@@ -248,6 +248,32 @@
                         });
                         body.appendChild(tr);
                 }
+        }
+
+        function deriveRowLabel(rowIdx, totalRows){
+                if(rowIdx === totalRows - 1) return '추가';
+                const candidates = [];
+                currentColumns.forEach(col => {
+                        const candidate = col.items[rowIdx];
+                        if(candidate && candidate.time){
+                                candidates.push(candidate.time);
+                        }
+                });
+                if(candidates.length){
+                        return candidates[0];
+                }
+
+                const nameFallback = [];
+                currentColumns.forEach(col => {
+                        const candidate = col.items[rowIdx];
+                        if(candidate && candidate.name){
+                                nameFallback.push(candidate.name);
+                        }
+                });
+                if(nameFallback.length){
+                        return nameFallback[0];
+                }
+                return `순서 ${rowIdx + 1}`;
         }
 
         function renderItem(item){
@@ -374,11 +400,15 @@
 
         function snapshotColumns(options = {}){
                 const stripTransport = options.stripTransport === true;
+                const lockItems = options.lockItems === true;
                 return currentColumns.map(col => ({
                         date: col.date,
                         items: (col.items || [])
                                 .filter(item => stripTransport ? item.type !== 'transport' : true)
-                                .map(item => ({ ...item }))
+                                .map(item => ({
+                                        ...item,
+                                        ...(lockItems && item.type !== 'transport' ? { locked: true } : {})
+                                }))
                 }));
         }
 
@@ -419,7 +449,7 @@
         }
 
         createBtn.addEventListener('click', ()=>{
-                const currentLayout = snapshotColumns({ stripTransport: true });
+                const currentLayout = snapshotColumns({ stripTransport: true, lockItems: true });
                 generateItinerary(currentLayout);
         });
 
