@@ -279,6 +279,8 @@ export async function buildItinerary (payload = {}) {
       }
     )
 
+    console.log('[buildItinerary] OpenAI Response:', JSON.stringify(response.data, null, 2))
+
     const choice = response?.data?.choices?.[0]
     const { content, refusal, finishReason } = extractChoiceContent(choice)
 
