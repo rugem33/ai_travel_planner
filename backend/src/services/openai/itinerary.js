@@ -85,6 +85,22 @@ function extractChoiceContent (choice = {}) {
     return { content: message.content.trim(), source: 'content' }
   }
 
+  if (Array.isArray(message.content)) {
+    const textBlocks = message.content
+      .map(part => {
+        if (typeof part?.text === 'string') return part.text
+        if (typeof part === 'string') return part
+        return ''
+      })
+      .filter(Boolean)
+      .join('\n')
+      .trim()
+
+    if (textBlocks) {
+      return { content: textBlocks, source: 'content_blocks' }
+    }
+  }
+
   const toolArguments = message?.tool_calls?.find(call => call?.function?.arguments)?.function?.arguments
   if (typeof toolArguments === 'string' && toolArguments.trim()) {
     return { content: toolArguments.trim(), source: 'tool_call' }
