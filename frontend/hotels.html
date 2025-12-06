@@ -67,6 +67,9 @@
               </thead>
               <tbody id="hotelRows"></tbody>
             </table>
+            <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
+            </div>
           </div>
           <p class="muted mt-2 hidden" id="hotelStatus"></p>
 
@@ -106,11 +109,15 @@
         const selectedList = document.getElementById('selectedHotels');
         const empty = document.getElementById('hotelEmpty');
         const nextBtn = document.getElementById('hotelNext');
+        const btnLoadNext = document.getElementById('btnLoadNext');
 
         const state = Traivel.getState();
         const savedSearch = state.search || {};
         const targetCity = Traivel.findCityByAirport(savedSearch.arrivalAirport) || '';
         let apiList = [];
+        let currentRenderList = [];
+        let currentPage = 1;
+        const itemsPerPage = 20;
         let hasFetchedHotels = false;
         let hotelsPromise = null;
         let lastFetchSignature = null;
@@ -385,6 +392,21 @@
           });
         }
 
+        function renderPage(){
+          const start = (currentPage - 1) * itemsPerPage;
+          const end = start + itemsPerPage;
+          const pageList = currentRenderList.slice(start, end);
+          
+          render(pageList);
+
+          if(end < currentRenderList.length){
+            btnLoadNext.classList.remove('hidden');
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
+          } else {
+            btnLoadNext.classList.add('hidden');
+          }
+        }
+
         async function apply(){
           const arrivalAirport = String(savedSearch.arrivalAirport || '').trim();
           const checkInDate = savedSearch.departDate || '';
@@ -425,7 +447,9 @@
           let list = apiList.slice();
           sortList(list, selectedSort);
 
-          render(list);
+          currentRenderList = list;
+          currentPage = 1;
+          renderPage();
         }
 
         function syncSelected(){
@@ -516,6 +540,14 @@
           showMessage('숙소 정보를 불러오는 중 오류가 발생했습니다.');
         });
         syncSelected();
+
+        btnLoadNext.addEventListener('click', ()=>{
+          currentPage++;
+          renderPage();
+          // Scroll to top of table
+          const table = document.querySelector('.table-card');
+          if(table) table.scrollIntoView({ behavior: 'smooth' });
+        });
 
         nextBtn.addEventListener('click', (e)=>{
           const selected = Traivel.getState().hotels || [];

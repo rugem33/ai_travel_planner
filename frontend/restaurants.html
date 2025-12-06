@@ -160,6 +160,9 @@
                         </thead>
                         <tbody id="restRows"></tbody>
                         </table>
+                        <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+                            <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
+                        </div>
                 </div>
 
                 <aside class="detail-card" id="restDetail">
@@ -204,12 +207,16 @@
         const selectedList = document.getElementById('selectedRestaurants');
         const empty = document.getElementById('restEmpty');
         const nextBtn = document.getElementById('restNext');
+        const btnLoadNext = document.getElementById('btnLoadNext');
 
         const state = Traivel.getState();
         const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
         let arrivalLat = Number.isFinite(state.search?.arrivalLat) ? state.search.arrivalLat : null;
         let arrivalLng = Number.isFinite(state.search?.arrivalLng) ? state.search.arrivalLng : null;
         let cachedList = [];
+        let currentRenderList = [];
+        let currentPage = 1;
+        const itemsPerPage = 20;
         let lastError = null;
         let usedSample = false;
         let lastParamsKey = '';
@@ -378,6 +385,21 @@
                 });
         }
 
+        function renderPage(){
+          const start = (currentPage - 1) * itemsPerPage;
+          const end = start + itemsPerPage;
+          const pageList = currentRenderList.slice(start, end);
+          
+          render(pageList);
+
+          if(end < currentRenderList.length){
+            btnLoadNext.classList.remove('hidden');
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
+          } else {
+            btnLoadNext.classList.add('hidden');
+          }
+        }
+
         async function apply(){
                 const kw = (q.value||'').trim().toLowerCase();
                 const filters = {
@@ -426,7 +448,9 @@
                         return 0;
                 });
 
-                render(list);
+                currentRenderList = list;
+                currentPage = 1;
+                renderPage();
         }
 
         function syncSelected(){
@@ -498,6 +522,13 @@
 
         runApply();
         syncSelected();
+
+        btnLoadNext.addEventListener('click', ()=>{
+          currentPage++;
+          renderPage();
+          const table = document.querySelector('.table-card');
+          if(table) table.scrollIntoView({ behavior: 'smooth' });
+        });
 
         nextBtn.addEventListener('click', (e)=>{
                 if(!(Traivel.getState().restaurants || []).length){

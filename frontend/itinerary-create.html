@@ -109,6 +109,37 @@
         let lastPayload = null;
         let currentColumns = [];
 
+        const categoryMap = {
+            'arrival': '공항/이동',
+            'departure': '공항/이동',
+            'hotel_activity': '숙소',
+            'hotel_checkin': '체크인',
+            'hotel_checkout': '체크아웃',
+            'hotel_rest': '휴식',
+            'meal': '식사',
+            'lunch': '점심',
+            'dinner': '저녁',
+            'breakfast': '아침',
+            'place_of_worship': '관광지',
+            'park': '공원',
+            'amusement_park': '테마파크',
+            'point_of_interest': '관광지',
+            'landmark': '명소',
+            'museum': '박물관',
+            'shopping': '쇼핑',
+            'leisure': '여가',
+            'city_hall': '관공서',
+            'art_gallery': '미술관',
+            'aquarium': '아쿠아리움',
+            'zoo': '동물원',
+            'etc': '기타'
+        };
+
+        function getCategoryLabel(code) {
+            if(!code) return '기타';
+            return categoryMap[code] || code;
+        }
+
         // 초기 로드
         init();
 
@@ -134,6 +165,7 @@
                                                 name: item?.name || '',
                                                 time: item?.time || '',
                                                 description: item?.description || '',
+                                                area: item?.area || '',
                                                 mode: item?.mode,
                                                 minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes),
                                                 image: item?.image || item?.imageUrl || ''
@@ -162,6 +194,7 @@
                         const payload = {
                                 startDate: state.search?.departDate || state.search?.departureDate,
                                 endDate: state.search?.returnDate || state.search?.arrivalDate,
+                                useCar: !!state.search?.useCar,
                                 flights: flightsArr,
                                 hotels: state.hotels || [],
                                 attractions: state.attractions || [],
@@ -179,12 +212,17 @@
 
                         if(!res.ok) throw new Error(`HTTP ${res.status}`);
                         const json = await res.json();
+                        console.log('Itinerary Response:', json);
 
-                        if(json.data && Array.isArray(json.data.columns)){
-                                render(json.data.columns);
-                                saveItinerary(json.data.columns, json.data.meta || null);
+                        // Support both { data: { columns: [...] } } and { data: [...] } formats
+                        const columns = Array.isArray(json.data) ? json.data : json.data?.columns;
+
+                        if(Array.isArray(columns)){
+                                render(columns);
+                                saveItinerary(columns, json.data?.meta || null);
                                 setStatus('일정이 생성되었습니다.', 'success');
                         } else {
+                                console.error('Invalid format:', json);
                                 throw new Error('일정 생성 형식이 올바르지 않습니다.');
                         }
                 } catch(err) {
@@ -206,74 +244,64 @@
                 headRow.innerHTML = '';
                 body.innerHTML = '';
 
-                const dates = currentColumns.map(col => col.date);
-                const maxItems = Math.max(0, ...currentColumns.map(col => col.items.length));
-                const totalRows = Math.max(maxItems + 1, 1); // 추가 행 하나는 새로운 위치로 드롭용
-
-                const corner = document.createElement('th');
-                corner.className = 'slot-head corner';
-                corner.textContent = '시간/활동';
-                headRow.appendChild(corner);
-
-                dates.forEach(date => {
+                // 1. Header Row: Create TH for each date
+                currentColumns.forEach(col => {
                         const th = document.createElement('th');
-                        th.textContent = date;
+                        th.textContent = col.date;
+                        th.style.minWidth = '280px'; // Ensure enough width for the column
+                        th.style.padding = '12px';
+                        th.style.textAlign = 'center';
+                        th.style.borderBottom = '1px solid var(--border)';
+                        th.style.background = 'rgba(255,255,255,0.02)';
                         headRow.appendChild(th);
                 });
 
-                for(let rowIdx = 0; rowIdx < totalRows; rowIdx++){
-                        const tr = document.createElement('tr');
-                        const lead = document.createElement('th');
-                        lead.className = 'slot-head';
-                        lead.textContent = deriveRowLabel(rowIdx, totalRows);
-                        tr.appendChild(lead);
+                // 2. Body Row: Create single TR with TD for each date
+                const tr = document.createElement('tr');
+                
+                currentColumns.forEach((col, colIdx) => {
+                        const td = document.createElement('td');
+                        td.className = 'timeline-cell slot';
+                        td.dataset.date = col.date;
+                        td.dataset.colIndex = String(colIdx);
+                        td.style.verticalAlign = 'top';
+                        td.style.padding = '12px';
+                        td.style.borderRight = '1px solid var(--border)';
+                        td.style.background = 'rgba(0,0,0,0.2)';
+                        
+                        // Vertical Container
+                        const container = document.createElement('div');
+                        container.className = 'timeline-container';
+                        container.style.display = 'flex';
+                        container.style.flexDirection = 'column';
+                        container.style.gap = '12px';
+                        container.style.minHeight = '200px'; // Drop target area
 
-                        currentColumns.forEach(col => {
-                                const td = document.createElement('td');
-                                td.className = 'slot';
-                                td.dataset.date = col.date;
-                                td.dataset.index = String(rowIdx);
-                                attachDnD(td);
+                        attachDnD(td); // Attach DnD
 
-                                const item = col.items[rowIdx];
-                                if(item){
-                                        const card = item.type === 'transport' ? renderTransport(item) : renderItem(item);
-                                        card.dataset.date = col.date;
-                                        card.dataset.index = String(rowIdx);
-                                        td.appendChild(card);
+                        col.items.forEach((item, itemIdx) => {
+                                if(item.type === 'transport'){
+                                        const transportEl = renderTransport(item);
+                                        container.appendChild(transportEl);
                                 } else {
-                                        td.appendChild(renderPlaceholder());
+                                        const itemEl = renderItem(item);
+                                        itemEl.dataset.date = col.date;
+                                        itemEl.dataset.index = String(itemIdx);
+                                        container.appendChild(itemEl);
                                 }
-                                tr.appendChild(td);
                         });
-                        body.appendChild(tr);
-                }
-        }
 
-        function deriveRowLabel(rowIdx, totalRows){
-                if(rowIdx === totalRows - 1) return '추가';
-                const candidates = [];
-                currentColumns.forEach(col => {
-                        const candidate = col.items[rowIdx];
-                        if(candidate && candidate.time){
-                                candidates.push(candidate.time);
-                        }
-                });
-                if(candidates.length){
-                        return candidates[0];
-                }
+                        // Placeholder at bottom
+                        const placeholder = renderPlaceholder();
+                        placeholder.dataset.date = col.date;
+                        placeholder.dataset.index = String(col.items.length);
+                        container.appendChild(placeholder);
 
-                const nameFallback = [];
-                currentColumns.forEach(col => {
-                        const candidate = col.items[rowIdx];
-                        if(candidate && candidate.name){
-                                nameFallback.push(candidate.name);
-                        }
+                        td.appendChild(container);
+                        tr.appendChild(td);
                 });
-                if(nameFallback.length){
-                        return nameFallback[0];
-                }
-                return `순서 ${rowIdx + 1}`;
+                
+                body.appendChild(tr);
         }
 
         function renderItem(item){
@@ -286,17 +314,25 @@
                 el.dataset.name = item.name;
                 el.dataset.time = item.time;
                 el.dataset.description = item.description || '';
+                el.dataset.area = item.area || '';
+                
+                // Reset/Set styles for vertical card
+                el.style.width = '100%';
+                // el.style.display = 'flex'; // Already in CSS .item
                 
                 // 이미지 URL 안전하게 처리
                 const safeUrl = (item.image || '').replace(/'/g, "%27");
                 const imgStyle = safeUrl ? `style="background-image: url('${safeUrl}');"` : '';
                 
+                const catLabel = getCategoryLabel(item.category);
+
                 el.innerHTML = `
                         <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
                         <div class="meta">
-                                <div class="cat">${item.category || '기타'}</div>
+                                <div class="cat">${catLabel}</div>
                                 <div class="name">${item.name}</div>
                                 <div class="time">${item.time}${item.locked ? ' · 고정' : ''}</div>
+                                ${item.area ? `<div class="area" style="font-size:11px; color:#98a2b3; margin-top:2px;">${item.area}</div>` : ''}
                         </div>`;
                 return el;
         }
@@ -306,16 +342,38 @@
                 el.className = 'transport';
                 el.dataset.mode = info.mode;
                 el.dataset.minutes = info.minutes;
+                
+                // Style for vertical transport (down arrow)
+                el.style.display = 'flex';
+                el.style.flexDirection = 'column';
+                el.style.alignItems = 'center';
+                el.style.width = '100%';
+                el.style.padding = '0';
+                el.style.background = 'transparent';
+                el.style.border = 'none';
+                
                 el.innerHTML = `
-                        <span class="badge">${info.mode}</span>
-                        <span class="time">${info.minutes}분 이동</span>`;
+                        <div style="height:16px; width:2px; background:var(--border);"></div>
+                        <div style="background:var(--card); border:1px solid var(--border); border-radius:12px; padding:4px 10px; font-size:11px; color:var(--muted); z-index:1;">
+                            ${info.mode} ${info.minutes}분
+                        </div>
+                        <div style="height:16px; width:2px; background:var(--border);"></div>
+                        <div style="width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid var(--border); margin-top:-2px;"></div>
+                        `;
                 return el;
         }
 
         function renderPlaceholder(){
                 const el = document.createElement('div');
                 el.className = 'placeholder';
-                el.textContent = '여기에 놓기';
+                el.textContent = '+';
+                el.style.width = '100%';
+                el.style.height = '40px'; // Fixed height for vertical stack
+                el.style.minHeight = 'unset'; // Override CSS
+                el.style.display = 'flex';
+                el.style.alignItems = 'center';
+                el.style.justifyContent = 'center';
+                el.style.cursor = 'pointer';
                 return el;
         }
 
@@ -337,19 +395,21 @@
                 dragInfo = { date, index };
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', 'item');
+                card.style.opacity = '0.5';
         }
+        
         function handleDragOver(e){
                 if(!dragInfo) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
-                const cell = e.target.closest('.slot');
+                const cell = e.target.closest('.timeline-cell');
                 if(cell){
                         cell.classList.add('drop');
                 }
         }
 
         function handleDragLeave(e){
-                const cell = e.target.closest('.slot');
+                const cell = e.target.closest('.timeline-cell');
                 if(cell){
                         cell.classList.remove('drop');
                 }
@@ -359,18 +419,30 @@
                 if(!dragInfo) return;
                 e.preventDefault();
 
-                const targetCell = e.target.closest('.slot');
+                const targetCell = e.target.closest('.timeline-cell');
                 if(!targetCell) return;
                 targetCell.classList.remove('drop');
 
                 const targetDate = targetCell.dataset.date;
-                const targetIndex = Number(targetCell.dataset.index);
+                
+                // Find drop index based on mouse position relative to children
+                // This is a simplified logic; ideally we calculate closest sibling
+                const container = targetCell.querySelector('.timeline-container');
+                let targetIndex = currentColumns.find(c => c.date === targetDate)?.items.length || 0;
+                
+                // Check if dropped on a specific item to insert before it
+                const targetItemEl = e.target.closest('.draggable-card');
+                if(targetItemEl && targetItemEl.dataset.index){
+                    targetIndex = Number(targetItemEl.dataset.index);
+                }
+
                 moveItem(targetDate, targetIndex);
         }
 
-        function resetDragState(){
+        function resetDragState(e){
+                if(e.target) e.target.style.opacity = '1';
                 dragInfo = null;
-                document.querySelectorAll('.slot.drop').forEach(cell => cell.classList.remove('drop'));
+                document.querySelectorAll('.timeline-cell.drop').forEach(cell => cell.classList.remove('drop'));
         }
 
         function moveItem(targetDate, targetIndex){

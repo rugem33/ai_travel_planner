@@ -195,6 +195,11 @@
     { name: '시티 라운지', area: '도심', city: '오사카', checkin: '15:00', checkout: '12:00', rating: 4.4, price: 112000 },
     { name: '리버 파크', area: '강변', city: '뉴욕', checkin: '15:00', checkout: '11:00', rating: 4.7, price: 245000 }
   ];
+  // Expand sample hotels to test pagination
+  for(let i=0; i<20; i++){
+    const base = sampleHotels[i % sampleHotels.length];
+    sampleHotels.push(Object.assign({}, base, { name: base.name + ' ' + (i+1), hotelId: 'sample-h-'+i }));
+  }
 
   const sampleAttractions = [
     { name: '국립박물관', area: '도심', city: '도쿄', category: '박물관', popular: 92, smoking: 'no' },
@@ -204,6 +209,11 @@
     { name: '오사카 성', area: '도심', city: '오사카', category: '유적', popular: 94, smoking: 'no' },
     { name: '리버 워크', area: '강변', city: '뉴욕', category: '자연', popular: 90, smoking: 'no' }
   ];
+  // Expand sample attractions
+  for(let i=0; i<20; i++){
+    const base = sampleAttractions[i % sampleAttractions.length];
+    sampleAttractions.push(Object.assign({}, base, { name: base.name + ' ' + (i+1), id: 'sample-a-'+i }));
+  }
 
   const sampleRestaurants = [
     { name: '스시 하나', area: '도심', city: '도쿄', category: '일식', rating: 4.7, smoking: 'no', late: 'yes', opening: '11:30', closing: '23:30' },
@@ -212,6 +222,11 @@
     { name: '트라토리아 루나', area: '강변', city: '도쿄', category: '양식', rating: 4.8, smoking: 'no', late: 'yes', opening: '12:00', closing: '02:00' },
     { name: '소바 이즈미', area: '도심', city: '오사카', category: '일식', rating: 4.5, smoking: 'no', late: 'yes', opening: '11:00', closing: '01:30' }
   ];
+  // Expand sample restaurants
+  for(let i=0; i<20; i++){
+    const base = sampleRestaurants[i % sampleRestaurants.length];
+    sampleRestaurants.push(Object.assign({}, base, { name: base.name + ' ' + (i+1), id: 'sample-r-'+i }));
+  }
 
   function deepClone(obj){ return JSON.parse(JSON.stringify(obj)); }
 

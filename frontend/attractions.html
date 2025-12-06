@@ -173,6 +173,9 @@
 			</thead>
                         <tbody id="attrRows"></tbody>
                         </table>
+                        <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+                            <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
+                        </div>
                 </div>
 
                 <!-- 우측: 선택한 관광지 리스트 -->
@@ -222,12 +225,16 @@
         const selectedList = document.getElementById('selectedAttractions');
         const empty = document.getElementById('attrEmpty');
         const nextBtn = document.getElementById('attrNext');
+        const btnLoadNext = document.getElementById('btnLoadNext');
 
         const state = Traivel.getState();
         const targetCity = Traivel.findCityByAirport(state.search?.arrivalAirport) || '';
         let arrivalLat = Number.isFinite(state.search?.arrivalLat) ? state.search.arrivalLat : null;
         let arrivalLng = Number.isFinite(state.search?.arrivalLng) ? state.search.arrivalLng : null;
         let cachedList = [];
+        let currentRenderList = [];
+        let currentPage = 1;
+        const itemsPerPage = 20;
         let lastError = null;
         let usedSample = false;
         let demoMode = false;
@@ -388,6 +395,21 @@
                 });
         }
 
+        function renderPage(){
+          const start = (currentPage - 1) * itemsPerPage;
+          const end = start + itemsPerPage;
+          const pageList = currentRenderList.slice(start, end);
+          
+          render(pageList);
+
+          if(end < currentRenderList.length){
+            btnLoadNext.classList.remove('hidden');
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
+          } else {
+            btnLoadNext.classList.add('hidden');
+          }
+        }
+
         async function apply(force){
                 const kw = (q.value||'').trim().toLowerCase();
                 let list = await baseList({ preferSample: demoMode, force: !!force });
@@ -409,7 +431,9 @@
                         return 0;
                 });
 
-                render(list);
+                currentRenderList = list;
+                currentPage = 1;
+                renderPage();
         }
 
         function syncSelected(){
@@ -490,6 +514,13 @@
 
         runApply();
         syncSelected();
+
+        btnLoadNext.addEventListener('click', ()=>{
+          currentPage++;
+          renderPage();
+          const table = document.querySelector('.table-card');
+          if(table) table.scrollIntoView({ behavior: 'smooth' });
+        });
 
         nextBtn.addEventListener('click', (e)=>{
                 if(!(Traivel.getState().attractions || []).length){

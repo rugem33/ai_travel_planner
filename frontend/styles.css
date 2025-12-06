@@ -103,6 +103,14 @@ a {
 .btn.primary:hover {
 	background: var(--brand-strong)
 }
+.btn.secondary {
+	background: #2a2d3e;
+	color: var(--text);
+	border: 1px solid var(--border);
+}
+.btn.secondary:hover {
+	background: #35394b;
+}
 .section {
 	padding: 10px 0
 }

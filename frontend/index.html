@@ -51,6 +51,12 @@
       </div>
     </div>
 
+    <!-- 옵션 행 -->
+    <div class="row options" style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+        <input type="checkbox" id="useCar" style="width: auto; cursor: pointer;">
+        <label for="useCar" style="margin: 0; cursor: pointer; color: var(--text);">차량 사용 (렌트카/자차)</label>
+    </div>
+
     <div class="actions">
       <button class="btn" id="btnReset" type="button">초기화</button>
       <button class="btn primary" id="btnSearch" type="button">검색</button>
@@ -79,6 +85,7 @@ window.addEventListener('DOMContentLoaded', function(){
   const pax = document.getElementById('pax');
   const dep = document.getElementById('departDate');
   const ret = document.getElementById('returnDate');
+  const useCar = document.getElementById('useCar');
   const btn = document.getElementById('btnSearch');
   const reset = document.getElementById('btnReset');
   let lastAirports = [];
@@ -125,6 +132,7 @@ window.addEventListener('DOMContentLoaded', function(){
     pax.value = saved.pax || 1;
     dep.value = saved.departDate || '';
     ret.value = saved.returnDate || '';
+    if(useCar) useCar.checked = !!saved.useCar;
   }
 
   populateAirports(Traivel.sample.airports, true);
@@ -195,6 +203,7 @@ window.addEventListener('DOMContentLoaded', function(){
       pax: Math.max(1, Number(pax.value) || 1),
       departDate: dep.value,
       returnDate: ret.value,
+      useCar: useCar.checked,
       arrivalLat: null,
       arrivalLng: null
     };
@@ -225,6 +234,7 @@ window.addEventListener('DOMContentLoaded', function(){
     pax.value='1';
     dep.value='';
     ret.value='';
+    useCar.checked = false;
     Traivel.clear();
     try{ localStorage.removeItem('itineraryPlanHTML'); }catch(_){ }
   });

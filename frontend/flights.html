@@ -69,6 +69,9 @@
               </thead>
               <tbody id="flightRows"></tbody>
             </table>
+            <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
+            </div>
           </div>
 
           <!-- 우측: 출발/복귀 항공편 고정 패널 -->
@@ -130,9 +133,10 @@
         const state = Traivel.getState();
         const tbody = document.getElementById('flightRows');
         const sortSel = document.getElementById('sort');
-  const q = document.getElementById('q');
+        const q = document.getElementById('q');
         const btnSearch = document.getElementById('btnSearch');
         const nextBtn = document.getElementById('goNext');
+        const btnLoadNext = document.getElementById('btnLoadNext');
 
         const detailCard = document.getElementById('flightDetail');
         const stepTitle = document.getElementById('stepTitle');
@@ -162,6 +166,9 @@
 
         // 상태 기반으로 API에서 실제 항공권을 가져옵니다.
   let flights = [];
+  let currentRenderList = [];
+  let currentPage = 1;
+  const itemsPerPage = 20;
   let airportsMap = new Map(); // IATA -> { name, city }
   let airlineKoMap = new Map(); // IATA airline code -> Korean name
 
@@ -215,6 +222,21 @@
           });
         }
 
+        function renderPage(){
+          const start = (currentPage - 1) * itemsPerPage;
+          const end = start + itemsPerPage;
+          const pageList = currentRenderList.slice(start, end);
+          
+          render(pageList);
+
+          if(end < currentRenderList.length){
+            btnLoadNext.classList.remove('hidden');
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
+          } else {
+            btnLoadNext.classList.add('hidden');
+          }
+        }
+
         function apply(){
           const kw = (q.value || '').trim().toLowerCase();
           let list = flights.slice();
@@ -244,7 +266,9 @@
             return 0;
           });
 
-          render(list);
+          currentRenderList = list;
+          currentPage = 1;
+          renderPage();
         }
 
         function saveFlightToState(kind, tr){
@@ -431,6 +455,13 @@
           if(saved?.inbound){ fillBox(inbound, saved.inbound); }
           await fetchFlightsFromAPI();
         })();
+
+        btnLoadNext.addEventListener('click', ()=>{
+          currentPage++;
+          renderPage();
+          const table = document.querySelector('.table-card');
+          if(table) table.scrollIntoView({ behavior: 'smooth' });
+        });
 
         nextBtn.addEventListener('click', (e)=>{
           const f = Traivel.getState().flight || {};
