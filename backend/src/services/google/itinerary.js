@@ -60,10 +60,51 @@ Output rules:
   - **First Day (${startDate})**: MUST start at the **Airport** and end at the **Hotel**.
   - **Last Day (${endDate})**: MUST start at the **Hotel** and end at the **Airport**.
   - **All Middle Days**: MUST start at the **Hotel** and end at the **Hotel**.
-- Insert transport entries with mode (${transportModes}) and minutes between each place.
-- If currentItems are provided, treat items with "locked": true as fixed anchors; do not reorder or drop them. Preserve provided id fields on all returned items and keep the per-date order exactly as given when locked. Recalculate times and transport while respecting the locked sequence and activity windows.
+- Insert movement entries between places as items with \`category: "arrival"\` or \`"departure"\`.
+- Include \`mode\` (${transportModes}), \`minutes\`, and a **detailed description** of the route in these items.
+- Do NOT use \`type: "transport"\` anymore.
+- **LOCKED ITEMS RULE**: If \`currentItems\` are provided, you MUST respect the order of items marked with \`"locked": true\`.
+  - **DO NOT REORDER** locked items.
+  - **DO NOT REMOVE** locked items.
+  - **DO NOT ADD** new activities between locked items unless absolutely necessary (e.g. meals if missing).
+  - **MUST RECALCULATE** start times and transport (mode, minutes) between these items based on the new sequence.
+  - **IMPORTANT**: Any existing \`arrival\` or \`departure\` items in \`currentItems\` are outdated. **IGNORE** them and **GENERATE NEW** movement entries between the locked activities.
+  - Preserve the \`id\` and \`name\` of locked items exactly.
 - Never use placeholders such as 'etc', '...', or '기타' to shorten the plan; fully list every activity and transport entry for each day.
-- Do not invent extra days. Avoid markdown.`
+- Do not invent extra days. Avoid markdown.
+
+**Category Mapping Rules**:
+Use the following mapping for the 'category' field. The value must be one of the Korean terms below:
+- arrival -> '공항/이동'
+- departure -> '공항/이동'
+- hotel_activity -> '숙소'
+- hotel_checkin -> '체크인'
+- hotel_checkout -> '체크아웃'
+- hotel_rest -> '휴식'
+- meal -> '식사'
+- lunch -> '점심'
+- dinner -> '저녁'
+- breakfast -> '아침'
+- place_of_worship -> '관광지'
+- park -> '공원'
+- amusement_park -> '테마파크'
+- point_of_interest -> '관광지'
+- landmark -> '명소'
+- museum -> '박물관'
+- shopping -> '쇼핑'
+- leisure -> '여가'
+- city_hall -> '관공서'
+- art_gallery -> '미술관'
+- aquarium -> '아쿠아리움'
+- zoo -> '동물원'
+- etc -> '기타'
+
+**Mandatory Inclusion**:
+- You MUST include ALL selected items provided in the input (hotels, restaurants, attractions).
+- Distribute them logically across the days.
+- Do not omit any selected item.
+- **CRITICAL**: When scheduling a selected item (hotel, restaurant, attraction), you MUST copy its \`id\` (or \`hotelId\`) from the input to the \`id\` field of the output item. This is required to link images.
+- Use the exact \`name\` from the input.`
 
   const userContent = {
     tripWindow: { startDate, endDate },
@@ -108,12 +149,14 @@ function normalizeColumns (rawColumns) {
       if (it?.type === 'transport' || it?.transport) {
         const mode = it?.transport?.mode || it?.mode || '도보'
         const minutes = Number(it?.transport?.minutes || it?.minutes)
+        const description = it?.transport?.description || it?.description || ''
 
         if (!Number.isNaN(minutes)) {
           items.push({
             type: 'transport',
             mode: String(mode),
-            minutes
+            minutes,
+            description: String(description)
           })
           // If it is primarily a transport item, stop here.
           // However, if it has significant activity data (unlikely based on logs), we might miss it.
@@ -145,7 +188,9 @@ function normalizeColumns (rawColumns) {
         area: String(it?.area || it?.place?.area || ''),
         id: typeof it?.id === 'string' ? it.id : undefined,
         locked: it?.locked === true,
-        image: it?.image || it?.imageUrl || undefined
+        image: it?.image || it?.imageUrl || undefined,
+        mode: it?.mode || it?.transport?.mode || undefined,
+        minutes: Number(it?.minutes || it?.transport?.minutes) || undefined
       })
     })
 
@@ -246,9 +291,18 @@ export async function buildItinerary (payload = {}) {
       if (img) {
         if (item.id) imageMap.set(String(item.id), img)
         if (item.hotelId) imageMap.set(String(item.hotelId), img)
-        if (item.name) imageMap.set(item.name.trim(), img)
-        // Also map by place name if available (sometimes AI returns place instead of name)
-        if (item.place) imageMap.set(item.place.trim(), img)
+
+        const name = (item.name || '').trim()
+        if (name) {
+          imageMap.set(name, img)
+          imageMap.set(name.toLowerCase().replace(/\s+/g, ''), img)
+        }
+
+        if (item.place) {
+          const place = (item.place || '').trim()
+          imageMap.set(place, img)
+          imageMap.set(place.toLowerCase().replace(/\s+/g, ''), img)
+        }
       }
     })
   }
@@ -304,28 +358,89 @@ export async function buildItinerary (payload = {}) {
       throw new ItineraryError('일정 JSON 해석에 실패했습니다.', { status: 502, code: 'PARSE_ERROR', details: content })
     }
 
-    let columns = normalizeColumns(Array.isArray(parsed) ? parsed : (parsed.columns || parsed.itinerary || parsed.plan || parsed.tripPlan))
+    let columns = normalizeColumns(Array.isArray(parsed) ? parsed : (parsed.columns || parsed.itinerary || parsed.plan || parsed.tripPlan || parsed.schedule))
     const warnings = []
     if (!columns.length) {
       warnings.push({ code: 'NO_ITINERARY', message: '모델이 일정을 반환하지 않아 fallback이 적용되었습니다.' })
       columns = buildFallbackColumns({ startDate, endDate, currentItems })
     }
 
-    // 2. Restore Images
+    // 2. Restore Images & Merge Consecutive Transports
     columns.forEach(col => {
       if (Array.isArray(col.items)) {
+        // 2-1. Restore Images
         col.items.forEach(item => {
           if (!item.image) {
+            // Try ID match
             if (item.id && imageMap.has(String(item.id))) {
               item.image = imageMap.get(String(item.id))
-            } else if (item.name && imageMap.has(item.name.trim())) {
-              item.image = imageMap.get(item.name.trim())
-            } else if (item.place && imageMap.has(item.place.trim())) {
-              // Try matching by 'place' field if 'name' didn't match
-              item.image = imageMap.get(item.place.trim())
+              return
+            }
+
+            // Try Name match
+            const name = (item.name || '').trim()
+            if (name) {
+              if (imageMap.has(name)) {
+                item.image = imageMap.get(name)
+                return
+              }
+              const normalized = name.toLowerCase().replace(/\s+/g, '')
+              if (imageMap.has(normalized)) {
+                item.image = imageMap.get(normalized)
+                return
+              }
+            }
+
+            // Try Place match
+            const place = (item.place || '').trim()
+            if (place) {
+              if (imageMap.has(place)) {
+                item.image = imageMap.get(place)
+                return
+              }
+              const normalized = place.toLowerCase().replace(/\s+/g, '')
+              if (imageMap.has(normalized)) {
+                item.image = imageMap.get(normalized)
+              }
             }
           }
         })
+
+        // 2-2. Merge Consecutive Transports
+        const mergedItems = []
+        let pendingTransport = null
+
+        col.items.forEach(item => {
+          if (item.type === 'transport') {
+            if (pendingTransport) {
+              if (pendingTransport.mode === item.mode) {
+                const parseMin = (m) => {
+                  if (typeof m === 'number') return m
+                  if (typeof m === 'string') return parseInt(m.replace(/[^0-9]/g, '')) || 0
+                  return 0
+                }
+                const currentMinutes = parseMin(item.minutes)
+                const pendingMinutes = parseMin(pendingTransport.minutes)
+                pendingTransport.minutes = pendingMinutes + currentMinutes
+              } else {
+                mergedItems.push(pendingTransport)
+                pendingTransport = item
+              }
+            } else {
+              pendingTransport = item
+            }
+          } else {
+            if (pendingTransport) {
+              mergedItems.push(pendingTransport)
+              pendingTransport = null
+            }
+            mergedItems.push(item)
+          }
+        })
+        if (pendingTransport) {
+          mergedItems.push(pendingTransport)
+        }
+        col.items = mergedItems
       }
     })
 

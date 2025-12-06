@@ -460,11 +460,17 @@
                         const tags = [];
                         if(item.smoking === 'yes') tags.push('흡연 가능');
                         if(item.late === 'yes') tags.push('심야영업');
+                        
+                        const imgTag = item.imageUrl ? `<img src="${item.imageUrl}" alt="${item.name}" class="selected-thumb">` : '';
+
                         const li = document.createElement('li');
                         li.innerHTML = `
-                                <div>
-                                        <strong>${item.name}</strong>
-                                        <span class="muted">${item.area} · ${item.categoryLabel || item.category}${tags.length ? ' · ' + tags.join(', ') : ''}</span>
+                                <div class="d-flex-center">
+                                        ${imgTag}
+                                        <div>
+                                                <strong>${item.name}</strong>
+                                                <div class="muted">${item.area} · ${item.categoryLabel || item.category}${tags.length ? ' · ' + tags.join(', ') : ''}</div>
+                                        </div>
                                 </div>
                                 <button class="btn ghost" data-name="${item.name}" type="button">삭제</button>`;
                         selectedList.appendChild(li);

@@ -10,7 +10,19 @@ const airportCoordinateFallbacks = {
   CJU: { latitude: 33.5104, longitude: 126.4913 },
   PUS: { latitude: 35.1796, longitude: 128.9382 },
   NRT: { latitude: 35.773, longitude: 140.3929 },
-  HND: { latitude: 35.5494, longitude: 139.7798 }
+  HND: { latitude: 35.5494, longitude: 139.7798 },
+  FUK: { latitude: 33.5859, longitude: 130.4507 },
+  KIX: { latitude: 34.4320, longitude: 135.2304 },
+  TPE: { latitude: 25.0797, longitude: 121.2342 },
+  DAD: { latitude: 16.0439, longitude: 108.1994 },
+  BKK: { latitude: 13.6900, longitude: 100.7501 },
+  JFK: { latitude: 40.6413, longitude: -73.7781 },
+  LAX: { latitude: 33.9416, longitude: -118.4085 },
+  LHR: { latitude: 51.4700, longitude: -0.4543 },
+  SFO: { latitude: 37.6213, longitude: -122.3790 },
+  CDG: { latitude: 49.0097, longitude: 2.5479 },
+  SIN: { latitude: 1.3644, longitude: 103.9915 },
+  HKG: { latitude: 22.3080, longitude: 113.9185 }
 }
 
 function resolveAirportFromFallback (airportCode) {

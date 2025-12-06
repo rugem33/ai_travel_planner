@@ -151,6 +151,10 @@ window.addEventListener('DOMContentLoaded', function(){
     try{
       const kw = String(ev.target.value || '').trim();
       if(kw.length < 2) return; // 너무 짧으면 요청 안 함
+
+      // 이미 선택된 형식(CODE - Name)인 경우 검색 건너뛰기
+      if(/^[A-Za-z]{3}\s-\s/.test(kw)) return;
+
       const res = await fetch(`/api/travel/airports?q=${encodeURIComponent(kw)}`, { headers: { Accept: 'application/json' } });
       if(!res.ok) return;
       const payload = await res.json();

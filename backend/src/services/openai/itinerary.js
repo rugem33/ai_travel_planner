@@ -55,6 +55,7 @@ Output rules:
 - Respect airport and hotel anchors: the first day always starts at the arrival airport, every middle day starts from the hotel, every day except the last must end back at the hotel, and the final day must finish at the departure airport with the last activity at the airport.
 - Insert transport entries with mode (도보, 자동차, 열차, 지하철) and minutes between each place.
 - If currentItems are provided, treat items with "locked": true as fixed anchors; do not reorder or drop them. Preserve provided id fields on all returned items and keep the per-date order exactly as given when locked. When unlocked currentItems are present, keep the same order they were received (the user rearranged them), only recalculating time ranges and inserting transport.
+- When scheduling items from provided 'hotels', 'attractions', or 'restaurants' lists, you MUST include their original 'id' and exact 'name' in the output item.
 - Never use placeholders such as 'etc', '...', or '기타' to shorten the plan; fully list every activity and transport entry for each day.
 - Follow provided activityTimes strictly so start/end times are not earlier than day start or later than day end. Trim or shift durations to stay within each day's window.
 - Do not invent extra days. Avoid markdown.`
@@ -242,12 +243,17 @@ export async function buildItinerary (payload = {}) {
 
   // 1. Build Image Map (ID/Name -> Image URL)
   const imageMap = new Map()
+  const nameImageMap = new Map()
+
   const addToMap = (items) => {
     ensureArray(items).forEach(item => {
       const img = item.image || item.imageUrl
       if (img) {
         if (item.id) imageMap.set(String(item.id), img)
-        if (item.name) imageMap.set(item.name.trim(), img)
+        if (item.name) {
+          imageMap.set(item.name.trim(), img)
+          nameImageMap.set(item.name.trim().toLowerCase(), img)
+        }
       }
     })
   }
@@ -321,8 +327,13 @@ export async function buildItinerary (payload = {}) {
           if (!item.image) {
             if (item.id && imageMap.has(String(item.id))) {
               item.image = imageMap.get(String(item.id))
-            } else if (item.name && imageMap.has(item.name.trim())) {
-              item.image = imageMap.get(item.name.trim())
+            } else if (item.name) {
+              const trimmed = item.name.trim()
+              if (imageMap.has(trimmed)) {
+                item.image = imageMap.get(trimmed)
+              } else if (nameImageMap.has(trimmed.toLowerCase())) {
+                item.image = nameImageMap.get(trimmed.toLowerCase())
+              }
             }
           }
         })

@@ -135,9 +135,29 @@
             'etc': '기타'
         };
 
+        const modeMap = {
+            'walk': '도보',
+            'walking': '도보',
+            'car': '자동차',
+            'drive': '자동차',
+            'driving': '자동차',
+            'taxi': '택시',
+            'train': '열차',
+            'subway': '지하철',
+            'bus': '버스',
+            'public_transport': '대중교통',
+            'transit': '대중교통'
+        };
+
         function getCategoryLabel(code) {
             if(!code) return '기타';
             return categoryMap[code] || code;
+        }
+
+        function getModeLabel(mode) {
+            if(!mode) return '이동';
+            const lower = mode.toLowerCase();
+            return modeMap[lower] || mode;
         }
 
         // 초기 로드
@@ -159,18 +179,26 @@
                         .map(col => ({
                                 date: String(col?.date || ''),
                                 items: Array.isArray(col?.items) ? col.items
-                                        .map(item => ({
-                                                type: item?.type === 'transport' ? 'transport' : 'item',
-                                                category: item?.category || item?.type || 'etc',
-                                                name: item?.name || '',
-                                                time: item?.time || '',
-                                                description: item?.description || '',
-                                                area: item?.area || '',
-                                                mode: item?.mode,
-                                                minutes: Number.isNaN(Number(item?.minutes)) ? undefined : Number(item?.minutes),
-                                                image: item?.image || item?.imageUrl || ''
-                                        }))
-                                        .filter(it => it.type === 'transport' ? typeof it.minutes === 'number' : !!it.name)
+                                        .map(item => {
+                                                const isTransport = item?.type === 'transport' || item?.category === 'transport';
+                                                
+                                                let minutes = 0;
+                                                if(typeof item?.minutes === 'number') minutes = item.minutes;
+                                                else if(typeof item?.minutes === 'string') minutes = parseInt(item.minutes.replace(/[^0-9]/g, '')) || 0;
+
+                                                return {
+                                                        type: isTransport ? 'transport' : 'item',
+                                                        category: item?.category || item?.type || 'etc',
+                                                        name: item?.name || '',
+                                                        time: item?.time || '',
+                                                        description: item?.description || '',
+                                                        area: item?.area || '',
+                                                        mode: item?.mode || (isTransport ? '이동' : undefined),
+                                                        minutes: minutes,
+                                                        image: item?.image || item?.imageUrl || ''
+                                                };
+                                        })
+                                        .filter(it => it.type === 'transport' ? true : !!it.name)
                                         : []
                         }))
                         .filter(col => !!col.date);
@@ -283,6 +311,9 @@
                                 if(item.type === 'transport'){
                                         const transportEl = renderTransport(item);
                                         container.appendChild(transportEl);
+                                } else if(item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure'){
+                                        const transportEl = renderTransport(item, true);
+                                        container.appendChild(transportEl);
                                 } else {
                                         const itemEl = renderItem(item);
                                         itemEl.dataset.date = col.date;
@@ -322,12 +353,15 @@
                 
                 // 이미지 URL 안전하게 처리
                 const safeUrl = (item.image || '').replace(/'/g, "%27");
-                const imgStyle = safeUrl ? `style="background-image: url('${safeUrl}');"` : '';
+                
+                const imgTag = safeUrl 
+                    ? `<img src="${safeUrl}" alt="${item.name}" class="thumb" style="object-fit: cover;">`
+                    : `<div class="thumb"></div>`;
                 
                 const catLabel = getCategoryLabel(item.category);
 
                 el.innerHTML = `
-                        <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
+                        ${imgTag}
                         <div class="meta">
                                 <div class="cat">${catLabel}</div>
                                 <div class="name">${item.name}</div>
@@ -337,9 +371,13 @@
                 return el;
         }
 
-        function renderTransport(info){
+        function renderTransport(info, isDotted = false){
                 const el = document.createElement('div');
                 el.className = 'transport';
+                // Ensure transport items are NOT draggable
+                el.removeAttribute('draggable');
+                el.classList.remove('draggable-card');
+                
                 el.dataset.mode = info.mode;
                 el.dataset.minutes = info.minutes;
                 
@@ -351,13 +389,30 @@
                 el.style.padding = '0';
                 el.style.background = 'transparent';
                 el.style.border = 'none';
+                el.style.pointerEvents = 'none'; // Disable interactions
                 
+                const minutesDisplay = (info.minutes !== undefined && info.minutes !== null) ? `${info.minutes}분` : '';
+                
+                let modeDisplay = getModeLabel(info.mode);
+                if(info.category === '공항/이동' || info.category === 'arrival' || info.category === 'departure'){
+                    modeDisplay = info.name || modeDisplay;
+                }
+                
+                // Use description if available for detailed view
+                if(info.description) {
+                    modeDisplay = info.description;
+                }
+
+                const lineStyle = isDotted 
+                    ? 'border-left: 2px dotted var(--border); width: 0;' 
+                    : 'width: 2px; background: var(--border);';
+
                 el.innerHTML = `
-                        <div style="height:16px; width:2px; background:var(--border);"></div>
-                        <div style="background:var(--card); border:1px solid var(--border); border-radius:12px; padding:4px 10px; font-size:11px; color:var(--muted); z-index:1;">
-                            ${info.mode} ${info.minutes}분
+                        <div style="height:12px; ${lineStyle}"></div>
+                        <div style="font-size:11px; color:var(--muted); padding:2px 0; text-align:center; max-width: 200px; word-break: keep-all;">
+                            ${modeDisplay} ${minutesDisplay}
                         </div>
-                        <div style="height:16px; width:2px; background:var(--border);"></div>
+                        <div style="height:12px; ${lineStyle}"></div>
                         <div style="width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid var(--border); margin-top:-2px;"></div>
                         `;
                 return el;
@@ -466,7 +521,11 @@
         function stripTransports(cols){
                 return cols.map(col => ({
                         ...col,
-                        items: (col.items || []).filter(item => item.type !== 'transport')
+                        items: (col.items || []).filter(item => {
+                            const isTransport = item.type === 'transport';
+                            const isArrivalDeparture = item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure';
+                            return !isTransport && !isArrivalDeparture;
+                        })
                 }));
         }
 
@@ -476,7 +535,12 @@
                 return currentColumns.map(col => ({
                         date: col.date,
                         items: (col.items || [])
-                                .filter(item => stripTransport ? item.type !== 'transport' : true)
+                                .filter(item => {
+                                    if(!stripTransport) return true;
+                                    const isTransport = item.type === 'transport';
+                                    const isArrivalDeparture = item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure';
+                                    return !isTransport && !isArrivalDeparture;
+                                })
                                 .map(item => ({
                                         ...item,
                                         ...(lockItems && item.type !== 'transport' ? { locked: true } : {})
