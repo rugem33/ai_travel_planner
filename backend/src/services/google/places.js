@@ -1,12 +1,15 @@
 import axios from 'axios'
+import { getRedisClient } from '../../utils/redis.js'
 
 const GOOGLE_PLACES_URL = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json'
 const GOOGLE_PLACES_TEXT_URL = 'https://maps.googleapis.com/maps/api/place/textsearch/json'
 const GOOGLE_PLACE_DETAILS_URL = 'https://maps.googleapis.com/maps/api/place/details/json'
 
+const CACHE_TTL = 60 * 60 * 24 // 24 hours
+
 function mapPlaceToHotel (place) {
   const location = place?.geometry?.location || {}
-  
+
   let imageUrl = null
   if (Array.isArray(place?.photos) && place.photos.length > 0) {
     const ref = place.photos[0].photo_reference
@@ -36,7 +39,7 @@ function mapPlaceToAttraction (place) {
   const location = place?.geometry?.location || {}
   const types = Array.isArray(place?.types) ? place.types : []
   const category = types.find(t => !['tourist_attraction', 'point_of_interest', 'establishment'].includes(t)) || '관광지'
-  
+
   let imageUrl = null
   if (Array.isArray(place?.photos) && place.photos.length > 0) {
     const ref = place.photos[0].photo_reference
@@ -60,7 +63,6 @@ function mapPlaceToAttraction (place) {
 }
 
 function mapPlaceToRestaurant (place) {
-  const location = place?.geometry?.location || {}
   const types = Array.isArray(place?.types) ? place.types : []
   const category = types.find(t => t !== 'restaurant' && t !== 'food') || '식당'
 
@@ -80,16 +82,16 @@ function mapPlaceToRestaurant (place) {
         if (!period.close) return true // 24 hours
         const openTime = period.open?.time || '0000'
         const closeTime = period.close.time || '0000'
-        
+
         // Case 1: Spans midnight (e.g. 1800 to 0200)
         if (closeTime < openTime) return true
-        
+
         // Case 2: Same day (e.g. 1000 to 2300) -> Closes after 22:00
         if (closeTime >= '2200') return true
-        
+
         // Case 3: Early morning open (e.g. 0300 to 1000) -> Opens before 04:00
         if (openTime <= '0400') return true
-        
+
         return false
       })
       return late ? 'yes' : 'no'
@@ -186,6 +188,13 @@ export async function fetchAttractions ({ latitude, longitude, radius, keyword }
       }
     }
 
+    const cacheKey = `places:attractions:${latitude}:${longitude}:${radius}:${keyword || ''}`
+    const redis = await getRedisClient()
+    const cached = await redis.get(cacheKey)
+    if (cached) {
+      return JSON.parse(cached)
+    }
+
     const location = `${latitude},${longitude}`
     const radiusMeters = normalizeRadiusMeters(radius)
     const baseParams = {
@@ -223,7 +232,9 @@ export async function fetchAttractions ({ latitude, longitude, radius, keyword }
       deduped.push(mapPlaceToAttraction(place))
     }
 
-    return { data: deduped, error: null, sampleData: [] }
+    const result = { data: deduped, error: null, sampleData: [] }
+    await redis.set(cacheKey, JSON.stringify(result), 'EX', CACHE_TTL)
+    return result
   } catch (error) {
     const status = error?.response?.status || 502
     return {
@@ -237,7 +248,6 @@ export async function fetchAttractions ({ latitude, longitude, radius, keyword }
     }
   }
 }
-
 export async function fetchRestaurants ({ latitude, longitude, radius, keyword, category, smoking, lateNight }) {
   try {
     if (typeof latitude !== 'number' || typeof longitude !== 'number') {
@@ -250,6 +260,13 @@ export async function fetchRestaurants ({ latitude, longitude, radius, keyword, 
           status: 400
         }
       }
+    }
+
+    const cacheKey = `places:restaurants:${latitude}:${longitude}:${radius}:${keyword || ''}:${category || ''}:${smoking || ''}:${lateNight || ''}`
+    const redis = await getRedisClient()
+    const cached = await redis.get(cacheKey)
+    if (cached) {
+      return JSON.parse(cached)
     }
 
     const location = `${latitude},${longitude}`
@@ -293,9 +310,6 @@ export async function fetchRestaurants ({ latitude, longitude, radius, keyword, 
     }
 
     let filtered = deduped
-    if (category) {
-      filtered = filtered.filter(item => item.category === category || (Array.isArray(item.types) && item.types.includes(category)))
-    }
     if (smoking === 'yes') {
       filtered = filtered.filter(item => item.smoking === 'yes')
     }
@@ -303,7 +317,9 @@ export async function fetchRestaurants ({ latitude, longitude, radius, keyword, 
       filtered = filtered.filter(item => item.late === 'yes')
     }
 
-    return { data: filtered, error: null, sampleData: [] }
+    const result = { data: filtered, error: null, sampleData: [] }
+    await redis.set(cacheKey, JSON.stringify(result), 'EX', CACHE_TTL)
+    return result
   } catch (error) {
     const status = error?.response?.status || 502
     return {
@@ -317,9 +333,15 @@ export async function fetchRestaurants ({ latitude, longitude, radius, keyword, 
     }
   }
 }
-
 export async function fetchHotelsNearby ({ latitude, longitude, radius, keyword }) {
   try {
+    const cacheKey = `places:hotels:${latitude}:${longitude}:${radius}:${keyword || ''}`
+    const redis = await getRedisClient()
+    const cached = await redis.get(cacheKey)
+    if (cached) {
+      return JSON.parse(cached)
+    }
+
     const location = `${latitude},${longitude}`
     const radiusMeters = normalizeRadiusMeters(radius)
     const nearbyParams = {
@@ -359,7 +381,9 @@ export async function fetchHotelsNearby ({ latitude, longitude, radius, keyword 
       deduped.push(mapPlaceToHotel(place))
     }
 
-    return { data: deduped, error: null, sampleData: [] }
+    const result = { data: deduped, error: null, sampleData: [] }
+    await redis.set(cacheKey, JSON.stringify(result), 'EX', CACHE_TTL)
+    return result
   } catch (error) {
     const status = error?.response?.status || 502
     return {

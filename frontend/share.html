@@ -48,6 +48,26 @@
     return;
   }
 
+  const modeMap = {
+      'walk': '도보',
+      'walking': '도보',
+      'car': '자동차',
+      'drive': '자동차',
+      'driving': '자동차',
+      'taxi': '택시',
+      'train': '열차',
+      'subway': '지하철',
+      'bus': '버스',
+      'public_transport': '대중교통',
+      'transit': '대중교통'
+  };
+
+  function getModeLabel(mode) {
+      if(!mode) return '이동';
+      const lower = mode.toLowerCase();
+      return modeMap[lower] || mode;
+  }
+
   try {
     const res = await fetch(`/api/itinerary/${id}`);
     if(!res.ok) throw new Error('일정을 불러올 수 없습니다.');
@@ -60,6 +80,46 @@
     renderColumns(columns);
   } catch(err) {
     alert(err.message);
+  }
+
+  function renderTransport(info, isDotted = false){
+      const el = document.createElement('div');
+      el.className = 'transport';
+      
+      // Style for vertical transport (down arrow)
+      el.style.display = 'flex';
+      el.style.flexDirection = 'column';
+      el.style.alignItems = 'center';
+      el.style.width = '100%';
+      el.style.padding = '0';
+      el.style.background = 'transparent';
+      el.style.border = 'none';
+      
+      const minutesDisplay = (info.minutes !== undefined && info.minutes !== null) ? `${info.minutes}분` : '';
+      
+      let modeDisplay = getModeLabel(info.mode);
+      if(info.category === '공항/이동' || info.category === 'arrival' || info.category === 'departure'){
+          modeDisplay = info.name || modeDisplay;
+      }
+      
+      // Use description if available for detailed view
+      if(info.description) {
+          modeDisplay = info.description;
+      }
+
+      const lineStyle = isDotted 
+          ? 'border-left: 2px dotted var(--border); width: 0;' 
+          : 'width: 2px; background: var(--border);';
+
+      el.innerHTML = `
+              <div style="height:12px; ${lineStyle}"></div>
+              <div style="font-size:11px; color:var(--muted); padding:2px 0; text-align:center; max-width: 200px; word-break: keep-all;">
+                  ${modeDisplay} ${minutesDisplay}
+              </div>
+              <div style="height:12px; ${lineStyle}"></div>
+              <div style="width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid var(--border); margin-top:-2px;"></div>
+              `;
+      return el;
   }
 
   function renderColumns(columns){
@@ -75,19 +135,17 @@
       headRow.appendChild(th);
 
       const td = document.createElement('td');
-      td.className = 'slot';
+      td.className = 'col';
       (col.items || []).forEach(item => {
         if(item.type === 'transport'){
-          const div = document.createElement('div');
-          div.className = 'transport';
-          div.innerHTML = `<span class="badge">${item.mode}</span><span class="time">${item.minutes}분 이동</span>`;
-          td.appendChild(div);
-        }else{
+          td.appendChild(renderTransport(item));
+        } else if(item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure'){
+          td.appendChild(renderTransport(item, true));
+        } else {
           const div = document.createElement('div');
           div.className = 'item';
           const url = item.image || item.imageUrl || '';
-          const safeUrl = url.replace(/'/g, "%27");
-          const imgStyle = safeUrl ? `style="background-image: url('${safeUrl}');"` : '';
+          const imgStyle = url ? `style="background-image: url('${url}');"` : '';
           div.innerHTML = `
             <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
             <div class="meta">

@@ -7,7 +7,6 @@
   <link rel="stylesheet" href="styles.css" />
   <script defer src="script.js"></script>
   <script defer src="auth.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -37,7 +36,6 @@
       <div class="actions">
         <button class="btn" id="btnShare">공유</button>
         <button class="btn" id="btnRegister">등록</button>
-        <button class="btn primary" id="btnExport">내보내기 (JPG)</button>
       </div>
     </div>
 
@@ -82,42 +80,6 @@
   const headRow = document.getElementById('dateHeadRow');
   const body = document.getElementById('planBody');
 
-  function getProxyUrl(url) {
-    if (!url) return '';
-    if (url.startsWith('http') && !url.includes(window.location.origin)) {
-      // If we are not serving from the backend (e.g. Live Server), point to the backend explicitly
-      const backendOrigin = window.location.origin.includes(':4000') ? '' : 'http://localhost:4000';
-      return `${backendOrigin}/proxy-image?url=${encodeURIComponent(url)}`;
-    }
-    return url;
-  }
-
-  function fixImagesForProxy() {
-    const thumbs = body.querySelectorAll('.thumb');
-    console.log('Fixing images for proxy, found:', thumbs.length);
-    thumbs.forEach((el, i) => {
-      let bg = el.style.backgroundImage;
-      if(!bg || bg === 'none'){
-        bg = window.getComputedStyle(el).backgroundImage;
-      }
-      
-      if (bg && bg.toLowerCase().includes('url')) {
-        // Extract URL: remove url("...") wrapper, handling spaces and quotes
-        let url = bg.replace(/^url\(\s*['"]?/i, '').replace(/['"]?\s*\)$/, '');
-        url = url.trim();
-        
-        // Check if it needs proxying
-        if (url && url.startsWith('http') && !url.includes('/proxy-image') && !url.includes(window.location.origin)) {
-           console.log('Applying proxy to:', url);
-           const newUrl = getProxyUrl(url);
-           el.style.backgroundImage = `url('${newUrl}')`;
-        } else if (url.startsWith('http')) {
-           console.log('Skipping proxy for:', url);
-        }
-      }
-    });
-  }
-
   function renderColumns(columns){
     headRow.innerHTML = '';
     body.innerHTML = '';
@@ -139,9 +101,7 @@
           const div = document.createElement('div');
           div.className = 'item';
           const url = item.image || item.imageUrl || '';
-          const proxyUrl = getProxyUrl(url);
-          const safeUrl = proxyUrl.replace(/'/g, "%27");
-          const imgStyle = safeUrl ? `style="background-image: url('${safeUrl}');"` : '';
+          const imgStyle = url ? `style="background-image: url('${url}');"` : '';
           div.innerHTML = `
             <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
             <div class="meta">
@@ -155,9 +115,6 @@
       tr.appendChild(td);
     });
     body.appendChild(tr);
-
-    // Ensure external thumbnails are routed through the proxy for CORS-safe export
-    fixImagesForProxy();
   }
 
   function renderFromState(){
@@ -177,7 +134,6 @@
       if(head && tb){
         headRow.innerHTML = head.innerHTML;
         body.innerHTML = tb.innerHTML;
-        fixImagesForProxy();
         return true;
       }
     }
@@ -194,7 +150,6 @@
     if(head && tb){
       headRow.innerHTML = head.innerHTML;
       body.innerHTML = tb.innerHTML;
-      fixImagesForProxy();
       return true;
     }
     return false;
@@ -217,7 +172,6 @@
           if(head && tb){
             headRow.innerHTML = head.innerHTML;
             body.innerHTML = tb.innerHTML;
-            fixImagesForProxy();
             return;
           }
         }
@@ -232,35 +186,6 @@
 
   // --- 드래그 금지 ---
   document.querySelectorAll('[draggable], .item').forEach(el => el.setAttribute('draggable','false'));
-
-  // --- 내보내기: body의 일정만 JPG로 출력 (html2canvas) ---
-  function downloadBlob(blob, filename){
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
-    setTimeout(()=> URL.revokeObjectURL(a.href), 3000);
-  }
-  document.getElementById('btnExport').addEventListener('click', async () => {
-    const target = document.getElementById('exportTarget');
-    // Update any late-loaded thumbnails to use the proxy before capturing
-    fixImagesForProxy();
-    if(!window.html2canvas){
-      alert('내보내기 스크립트 로드 전입니다. 잠시 후 다시 시도해 주세요.');
-      return;
-    }
-    const canvas = await window.html2canvas(target, {
-      backgroundColor: '#111',
-      useCORS: true,
-      allowTaint: true,
-      logging: true,
-      imageTimeout: 0
-    });
-    canvas.toBlob((blob)=>{
-      if(blob) downloadBlob(blob, 'itinerary.jpg');
-      else alert('이미지 변환에 실패했습니다.');
-    }, 'image/jpeg', 0.95);
-  });
 
   // --- 등록: 모달 -> 추가 버튼 클릭 시 API 호출 ---
   const regModal = document.getElementById('regModal');
