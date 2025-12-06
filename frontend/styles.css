@@ -833,12 +833,17 @@ table.restaurants {
 	border-collapse: collapse
 }
 table.restaurants th, table.restaurants td {
-	padding: 10px;
-	border-bottom: 1px solid var(--border);
-	text-align: left
+        padding: 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left
+}
+.pagination-controls {
+        text-align: center;
+        padding: 20px;
+        border-top: 1px solid var(--border)
 }
 table.restaurants th {
-	font-weight: 600
+        font-weight: 600
 }
 .page-next-cta {
 	position: fixed;

@@ -67,6 +67,15 @@
     ]
   };
 
+  // Expand sample flights to support paging UI (20+ items)
+  for(let i = 0; i < 30; i++){
+    const base = sample.flights[i % sample.flights.length];
+    sample.flights.push(Object.assign({}, base, {
+      code: `${base.code}-${i+1}`,
+      price: Number(base.price || 0) + (i * 3500)
+    }));
+  }
+
   const Traivel = {
     getState: () => readState(),
     setState: (next) => { writeState(next); return next; },
