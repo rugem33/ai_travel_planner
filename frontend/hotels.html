@@ -68,7 +68,7 @@
               <tbody id="hotelRows"></tbody>
             </table>
             <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
-              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
+              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 목록</button>
             </div>
           </div>
           <p class="muted mt-2 hidden" id="hotelStatus"></p>
@@ -401,7 +401,7 @@
 
           if(end < currentRenderList.length){
             btnLoadNext.classList.remove('hidden');
-            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
+            btnLoadNext.textContent = '다음 목록';
           } else {
             btnLoadNext.classList.add('hidden');
           }
