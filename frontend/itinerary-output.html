@@ -155,6 +155,9 @@
       tr.appendChild(td);
     });
     body.appendChild(tr);
+
+    // Ensure external thumbnails are routed through the proxy for CORS-safe export
+    fixImagesForProxy();
   }
 
   function renderFromState(){
@@ -240,6 +243,8 @@
   }
   document.getElementById('btnExport').addEventListener('click', async () => {
     const target = document.getElementById('exportTarget');
+    // Update any late-loaded thumbnails to use the proxy before capturing
+    fixImagesForProxy();
     if(!window.html2canvas){
       alert('내보내기 스크립트 로드 전입니다. 잠시 후 다시 시도해 주세요.');
       return;
