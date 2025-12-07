@@ -29,6 +29,7 @@
         </div>
         </header>
         <main class="container page-wrap">
+        <!-- 사이드 네비게이션 -->
         <aside class="side-nav">
                 <div class="brand">
                 TRAIVEL
@@ -55,6 +56,7 @@
                 일정 출력
                 </a>
         </aside>
+        <!-- 메인 섹션: 일정 생성 및 편집 -->
         <section>
                 <div class="header-row">
                 <h1 class="h1">
@@ -66,6 +68,7 @@
                         </button>
                 </div>
                 </div>
+                <!-- 상태 메시지 표시 영역 -->
                 <div class="notice" id="itineraryStatus" role="status" aria-live="polite"></div>
                 <div class="list-center">
                 <div class="table-card">
@@ -91,6 +94,7 @@
                 </span>
         </div>
         </footer>
+        <!-- 다음 단계 버튼 -->
         <a class="btn primary next-fab" id="itineraryNext" href="itinerary-output.html">다음</a>
         <script>
         window.addEventListener('DOMContentLoaded', function(){
@@ -109,6 +113,7 @@
         let lastPayload = null;
         let currentColumns = [];
 
+        // 카테고리별 한글 라벨 매핑
         const categoryMap = {
             'arrival': '공항/이동',
             'departure': '공항/이동',
@@ -135,6 +140,7 @@
             'etc': '기타'
         };
 
+        // 이동 수단별 한글 라벨 매핑
         const modeMap = {
             'walk': '도보',
             'walking': '도보',
@@ -160,7 +166,7 @@
             return modeMap[lower] || mode;
         }
 
-        // 초기 로드
+        // 초기 로드 시 실행
         init();
 
         async function init(){
@@ -173,6 +179,7 @@
                 }
         }
 
+        // 컬럼 데이터 정규화
         function normalizeColumns(cols){
                 if(!Array.isArray(cols)) return [];
                 return cols
@@ -204,6 +211,7 @@
                         .filter(col => !!col.date);
         }
 
+        // 일정 생성 요청
         async function generateItinerary(currentItems = null){
                 createBtn.disabled = true;
                 createBtn.textContent = '생성 중...';
@@ -242,7 +250,7 @@
                         const json = await res.json();
                         console.log('Itinerary Response:', json);
 
-                        // Support both { data: { columns: [...] } } and { data: [...] } formats
+                        // { data: { columns: [...] } } 와 { data: [...] } 형식 모두 지원
                         const columns = Array.isArray(json.data) ? json.data : json.data?.columns;
 
                         if(Array.isArray(columns)){
@@ -272,11 +280,11 @@
                 headRow.innerHTML = '';
                 body.innerHTML = '';
 
-                // 1. Header Row: Create TH for each date
+                // 1. 헤더 행: 각 날짜별 TH 생성
                 currentColumns.forEach(col => {
                         const th = document.createElement('th');
                         th.textContent = col.date;
-                        th.style.minWidth = '280px'; // Ensure enough width for the column
+                        th.style.minWidth = '280px'; // 컬럼 너비 확보
                         th.style.padding = '12px';
                         th.style.textAlign = 'center';
                         th.style.borderBottom = '1px solid var(--border)';
@@ -284,7 +292,7 @@
                         headRow.appendChild(th);
                 });
 
-                // 2. Body Row: Create single TR with TD for each date
+                // 2. 본문 행: 각 날짜별 TD 생성
                 const tr = document.createElement('tr');
                 
                 currentColumns.forEach((col, colIdx) => {
@@ -297,15 +305,15 @@
                         td.style.borderRight = '1px solid var(--border)';
                         td.style.background = 'rgba(0,0,0,0.2)';
                         
-                        // Vertical Container
+                        // 수직 컨테이너
                         const container = document.createElement('div');
                         container.className = 'timeline-container';
                         container.style.display = 'flex';
                         container.style.flexDirection = 'column';
                         container.style.gap = '12px';
-                        container.style.minHeight = '200px'; // Drop target area
+                        container.style.minHeight = '200px'; // 드롭 대상 영역
 
-                        attachDnD(td); // Attach DnD
+                        attachDnD(td); // 드래그 앤 드롭 이벤트 연결
 
                         col.items.forEach((item, itemIdx) => {
                                 if(item.type === 'transport'){
@@ -322,7 +330,7 @@
                                 }
                         });
 
-                        // Placeholder at bottom
+                        // 하단 플레이스홀더
                         const placeholder = renderPlaceholder();
                         placeholder.dataset.date = col.date;
                         placeholder.dataset.index = String(col.items.length);
@@ -347,9 +355,8 @@
                 el.dataset.description = item.description || '';
                 el.dataset.area = item.area || '';
                 
-                // Reset/Set styles for vertical card
+                // 수직 카드 스타일 설정
                 el.style.width = '100%';
-                // el.style.display = 'flex'; // Already in CSS .item
                 
                 // 이미지 URL 안전하게 처리
                 const safeUrl = (item.image || '').replace(/'/g, "%27");
@@ -374,14 +381,14 @@
         function renderTransport(info, isDotted = false){
                 const el = document.createElement('div');
                 el.className = 'transport';
-                // Ensure transport items are NOT draggable
+                // 이동 항목은 드래그 불가능하게 설정
                 el.removeAttribute('draggable');
                 el.classList.remove('draggable-card');
                 
                 el.dataset.mode = info.mode;
                 el.dataset.minutes = info.minutes;
                 
-                // Style for vertical transport (down arrow)
+                // 수직 이동(아래 화살표) 스타일
                 el.style.display = 'flex';
                 el.style.flexDirection = 'column';
                 el.style.alignItems = 'center';
@@ -389,7 +396,7 @@
                 el.style.padding = '0';
                 el.style.background = 'transparent';
                 el.style.border = 'none';
-                el.style.pointerEvents = 'none'; // Disable interactions
+                el.style.pointerEvents = 'none'; // 상호작용 비활성화
                 
                 const minutesDisplay = (info.minutes !== undefined && info.minutes !== null) ? `${info.minutes}분` : '';
                 
@@ -398,7 +405,7 @@
                     modeDisplay = info.name || modeDisplay;
                 }
                 
-                // Use description if available for detailed view
+                // 상세 설명이 있으면 사용
                 if(info.description) {
                     modeDisplay = info.description;
                 }
@@ -423,8 +430,8 @@
                 el.className = 'placeholder';
                 el.textContent = '+';
                 el.style.width = '100%';
-                el.style.height = '40px'; // Fixed height for vertical stack
-                el.style.minHeight = 'unset'; // Override CSS
+                el.style.height = '40px'; // 수직 스택을 위한 고정 높이
+                el.style.minHeight = 'unset'; // CSS 재정의
                 el.style.display = 'flex';
                 el.style.alignItems = 'center';
                 el.style.justifyContent = 'center';
@@ -480,12 +487,12 @@
 
                 const targetDate = targetCell.dataset.date;
                 
-                // Find drop index based on mouse position relative to children
-                // This is a simplified logic; ideally we calculate closest sibling
+                // 자식 요소 기준 마우스 위치로 드롭 인덱스 찾기
+                // 간단한 로직; 실제로는 가장 가까운 형제 요소를 계산해야 함
                 const container = targetCell.querySelector('.timeline-container');
                 let targetIndex = currentColumns.find(c => c.date === targetDate)?.items.length || 0;
                 
-                // Check if dropped on a specific item to insert before it
+                // 특정 아이템 위에 드롭 시 그 앞으로 삽입
                 const targetItemEl = e.target.closest('.draggable-card');
                 if(targetItemEl && targetItemEl.dataset.index){
                     targetIndex = Number(targetItemEl.dataset.index);

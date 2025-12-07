@@ -221,6 +221,7 @@
         let usedSample = false;
         let lastParamsKey = '';
 
+        // 도착 공항의 위도/경도 정보를 확보합니다.
         async function ensureArrivalCoords(){
                 if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
                 const code = String(state.search?.arrivalAirport || '').trim();
@@ -286,6 +287,7 @@
                 fCategory.value = options.includes(current) ? current : '';
         }
 
+        // API를 통해 식당 목록을 가져옵니다.
         async function baseList(filters, allowRetry=true){
                 await ensureArrivalCoords();
                 if(typeof arrivalLat !== 'number' || typeof arrivalLng !== 'number'){
@@ -296,6 +298,7 @@
 
                 const paramsKey = [arrivalLat, arrivalLng, filters?.keyword || '', filters?.category || '', filters?.smoking || '', filters?.lateNight || ''].join('|');
 
+                // 캐시된 데이터가 있고, 에러가 없으며, 샘플이 아니고, 파라미터가 동일할 경우 캐시 반환
                 if(cachedList.length && !lastError && !usedSample && lastParamsKey === paramsKey){
                         return cachedList.slice();
                 }
@@ -365,9 +368,9 @@
                         tr.dataset.closing = item.closing;
                         tr.dataset.imageUrl = item.imageUrl || '';
 
-                        let imgHtml = '<span class="img-ph"></span>';
+                        let imgHtml = `<span class="img-ph" style="display: ${item.imageUrl ? 'none' : 'inline-block'}"></span>`;
                         if(item.imageUrl){
-                                imgHtml = `<img src="${item.imageUrl}" alt="${item.name}" class="attr-thumb" loading="lazy" onerror="this.style.display='none';this.previousElementSibling.style.display='inline-block'">`;
+                                imgHtml += `<img src="${item.imageUrl}" alt="${item.name}" class="attr-thumb" loading="lazy" onerror="this.style.display='none';this.previousElementSibling.style.display='inline-block'">`;
                         }
 
                         tr.innerHTML = `
@@ -400,6 +403,7 @@
           }
         }
 
+        // 필터 및 정렬 적용
         async function apply(){
                 const kw = (q.value||'').trim().toLowerCase();
                 const filters = {
@@ -453,6 +457,7 @@
                 renderPage();
         }
 
+        // 선택된 식당 목록 동기화
         function syncSelected(){
                 const selected = Traivel.getState().restaurants || [];
                 selectedList.innerHTML = '';
@@ -478,6 +483,7 @@
                 empty.style.display = selected.length ? 'none' : '';
         }
 
+        // 테이블 내 선택 버튼 이벤트
         tbody.addEventListener('click', (e)=>{
                 const btn = e.target.closest('button.select-rest');
                 if(!btn) return;
@@ -498,6 +504,7 @@
                 syncSelected();
         });
 
+        // 선택 목록 내 삭제 버튼 이벤트
         selectedList.addEventListener('click', (e)=>{
                 const btn = e.target.closest('button[data-name]');
                 if(!btn) return;

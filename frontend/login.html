@@ -16,7 +16,6 @@
     <a href="attractions.html">관광지</a>
     <a href="restaurants.html">식당</a>
     <a href="itinerary-create.html">일정 생성</a>
-    <a href="itinerary-edit.html">일정 편집</a>
     <a href="itinerary-output.html">일정 출력</a>
   </nav>
   <div class="auth">
@@ -26,6 +25,7 @@
 </header>
 <main class="container">
 
+<!-- 로그인 폼 섹션 -->
 <section class="auth-card">
   <h1 class="h1">LOG IN</h1>
   <form class="form-vertical" data-auth-form="login">
@@ -35,6 +35,7 @@
     <label>PASSWORD
       <input id="login-password" name="password" type="password" placeholder="PASSWORD 입력" autocomplete="current-password" required />
     </label>
+    <!-- 로그인 피드백 메시지 표시 영역 -->
     <p class="form-feedback" id="login-feedback" aria-live="polite"></p>
     <button class="btn primary" type="submit">로그인</button>
   </form>

@@ -1,24 +1,9 @@
 import multer from 'multer'
-import path from 'path'
-import fs from 'fs'
 
-const uploadDir = path.resolve('uploads')
+// 메모리 스토리지 설정 (파일을 디스크가 아닌 메모리에 버퍼로 저장)
+const storage = multer.memoryStorage()
 
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true })
-}
-
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadDir)
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9)
-    const ext = path.extname(file.originalname)
-    cb(null, file.fieldname + '-' + uniqueSuffix + ext)
-  }
-})
-
+// 파일 필터링 함수 (이미지 파일만 허용)
 const fileFilter = (req, file, cb) => {
   if (file.mimetype.startsWith('image/')) {
     cb(null, true)
@@ -27,6 +12,7 @@ const fileFilter = (req, file, cb) => {
   }
 }
 
+// Multer 업로드 미들웨어 설정
 export const upload = multer({ 
   storage: storage,
   fileFilter: fileFilter,

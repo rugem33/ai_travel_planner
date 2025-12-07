@@ -5,8 +5,9 @@ const GOOGLE_PLACES_URL = 'https://maps.googleapis.com/maps/api/place/nearbysear
 const GOOGLE_PLACES_TEXT_URL = 'https://maps.googleapis.com/maps/api/place/textsearch/json'
 const GOOGLE_PLACE_DETAILS_URL = 'https://maps.googleapis.com/maps/api/place/details/json'
 
-const CACHE_TTL = 60 * 60 * 24 // 24 hours
+const CACHE_TTL = 60 * 60 * 24 // 24시간
 
+// Google Place 객체를 호텔 객체로 변환하는 함수
 function mapPlaceToHotel (place) {
   const location = place?.geometry?.location || {}
 
@@ -35,6 +36,7 @@ function mapPlaceToHotel (place) {
   }
 }
 
+// Google Place 객체를 관광지 객체로 변환하는 함수
 function mapPlaceToAttraction (place) {
   const location = place?.geometry?.location || {}
   const types = Array.isArray(place?.types) ? place.types : []
@@ -62,6 +64,7 @@ function mapPlaceToAttraction (place) {
   }
 }
 
+// Google Place 객체를 식당 객체로 변환하는 함수
 function mapPlaceToRestaurant (place) {
   const types = Array.isArray(place?.types) ? place.types : []
   const category = types.find(t => t !== 'restaurant' && t !== 'food') || '식당'
@@ -74,22 +77,23 @@ function mapPlaceToRestaurant (place) {
     }
   }
 
+  // 심야 영업 여부 판단
   const deriveLateNight = () => {
     const hours = place?.opening_hours
     if (hours && Array.isArray(hours.periods)) {
-      // Check if any period overlaps with 22:00 - 04:00
+      // 22:00 - 04:00 사이에 영업하는지 확인
       const late = hours.periods.some(period => {
-        if (!period.close) return true // 24 hours
+        if (!period.close) return true // 24시간 영업
         const openTime = period.open?.time || '0000'
         const closeTime = period.close.time || '0000'
 
-        // Case 1: Spans midnight (e.g. 1800 to 0200)
+        // Case 1: 자정을 넘겨 영업 (예: 1800 ~ 0200)
         if (closeTime < openTime) return true
 
-        // Case 2: Same day (e.g. 1000 to 2300) -> Closes after 22:00
+        // Case 2: 같은 날 영업 (예: 1000 ~ 2300) -> 22:00 이후 마감
         if (closeTime >= '2200') return true
 
-        // Case 3: Early morning open (e.g. 0300 to 1000) -> Opens before 04:00
+        // Case 3: 새벽 오픈 (예: 0300 ~ 1000) -> 04:00 이전 오픈
         if (openTime <= '0400') return true
 
         return false
@@ -97,7 +101,7 @@ function mapPlaceToRestaurant (place) {
       return late ? 'yes' : 'no'
     }
     if (Array.isArray(hours?.weekday_text)) {
-      // Fallback to text matching
+      // 텍스트 매칭으로 확인
       const late = hours.weekday_text.some(line => /22:|23:|24:|00:|01:|02:|03:|04:/i.test(line))
       return late ? 'yes' : 'no'
     }
@@ -105,9 +109,10 @@ function mapPlaceToRestaurant (place) {
     return 'unknown'
   }
 
+  // 흡연 가능 여부 판단
   const deriveSmoking = () => {
-    // Google Places API does not provide a direct smoking attribute.
-    // We infer it from types or if explicitly available in attributes (rare).
+    // Google Places API는 흡연 정보를 직접 제공하지 않음
+    // 속성이나 타입으로 추론
     const attrs = place?.attributes || {}
     if (typeof attrs.smoking_allowed === 'boolean') {
       return attrs.smoking_allowed ? 'yes' : 'no'
@@ -132,12 +137,14 @@ function mapPlaceToRestaurant (place) {
   }
 }
 
+// 반경 정규화 함수 (미터 단위)
 function normalizeRadiusMeters (radius) {
   const numeric = Number(radius)
   if (Number.isNaN(numeric) || numeric <= 0) return 5000
   return Math.max(1, Math.min(50000, Math.round(numeric)))
 }
 
+// Google Places API 호출 래퍼 함수
 async function callPlacesApi (url, params) {
   const response = await axios.get(url, { params })
   const status = response.data?.status || 'OK'
@@ -155,6 +162,7 @@ async function callPlacesApi (url, params) {
   return response.data
 }
 
+// 장소 상세 정보 조회 함수
 async function fetchPlaceDetails (placeId) {
   try {
     const response = await axios.get(GOOGLE_PLACE_DETAILS_URL, {
@@ -174,6 +182,7 @@ async function fetchPlaceDetails (placeId) {
   }
 }
 
+// 관광지 검색 함수
 export async function fetchAttractions ({ latitude, longitude, radius, keyword }) {
   try {
     if (typeof latitude !== 'number' || typeof longitude !== 'number') {
@@ -248,6 +257,8 @@ export async function fetchAttractions ({ latitude, longitude, radius, keyword }
     }
   }
 }
+
+// 식당 검색 함수
 export async function fetchRestaurants ({ latitude, longitude, radius, keyword, category, smoking, lateNight }) {
   try {
     if (typeof latitude !== 'number' || typeof longitude !== 'number') {
@@ -333,6 +344,8 @@ export async function fetchRestaurants ({ latitude, longitude, radius, keyword, 
     }
   }
 }
+
+// 주변 호텔 검색 함수
 export async function fetchHotelsNearby ({ latitude, longitude, radius, keyword }) {
   try {
     const cacheKey = `places:hotels:${latitude}:${longitude}:${radius}:${keyword || ''}`
@@ -395,5 +408,36 @@ export async function fetchHotelsNearby ({ latitude, longitude, radius, keyword 
       },
       sampleData: []
     }
+  }
+}
+
+// 쿼리로 이미지 검색 함수
+export async function fetchImageForQuery (query) {
+  if (!query || typeof query !== 'string') return null
+  try {
+    const redis = await getRedisClient()
+    const cacheKey = `places:image:${query.trim()}`
+    const cached = await redis.get(cacheKey)
+    if (cached) return cached
+
+    const params = {
+      key: process.env.GOOGLE_MAPS_API_KEY,
+      query: query.trim()
+    }
+    const response = await axios.get(GOOGLE_PLACES_TEXT_URL, { params })
+    const results = response.data?.results
+    if (Array.isArray(results) && results.length > 0) {
+      const place = results[0]
+      if (Array.isArray(place.photos) && place.photos.length > 0) {
+        const ref = place.photos[0].photo_reference
+        const imageUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${ref}&key=${process.env.GOOGLE_MAPS_API_KEY}`
+        await redis.set(cacheKey, imageUrl, 'EX', 60 * 60 * 24 * 7) // 7일
+        return imageUrl
+      }
+    }
+    return null
+  } catch (err) {
+    console.warn('fetchImageForQuery failed:', err.message)
+    return null
   }
 }

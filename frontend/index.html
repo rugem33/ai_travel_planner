@@ -21,7 +21,7 @@
 <main class="hero">
   <h1 class="h1 mb-3">여행 검색</h1>
   <div class="search-card">
-    <!-- 상단 행: 출발/도착 공항 + 인원수 -->
+    <!-- 검색 폼 상단: 출발지, 도착지, 인원 수 입력 필드 -->
     <div class="row top">
       <div class="field">
         <label for="depAir">출발 공항</label>
@@ -39,7 +39,7 @@
       </div>
     </div>
 
-    <!-- 하단 행: 출발/복귀 일자 -->
+    <!-- 검색 폼 하단: 여행 출발일 및 복귀일 선택 -->
     <div class="row bottom">
       <div class="field">
         <label for="departDate">출발 일자</label>
@@ -51,7 +51,7 @@
       </div>
     </div>
 
-    <!-- 옵션 행 -->
+    <!-- 추가 옵션: 차량 사용 여부 체크박스 -->
     <div class="row options" style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
         <input type="checkbox" id="useCar" style="width: auto; cursor: pointer;">
         <label for="useCar" style="margin: 0; cursor: pointer; color: var(--text);">차량 사용 (렌트카/자차)</label>
@@ -96,7 +96,7 @@ window.addEventListener('DOMContentLoaded', function(){
     const options = (airports || []).map(airport => {
       const cityLabel = airport.city ? ` (${airport.city})` : '';
       const label = `${airport.code} - ${airport.name}${cityLabel}`.trim();
-      // datalist는 value 기준으로 필터링하므로, value에 라벨을 넣어 이름/도시로도 검색되게 함
+      // datalist는 value 속성을 기준으로 필터링을 수행하므로, 사용자가 이름이나 도시명으로 검색할 수 있도록 value에 전체 라벨을 설정합니다.
       return `<option value="${label}"></option>`;
     });
     listEl.innerHTML = options.join('');
@@ -143,16 +143,16 @@ window.addEventListener('DOMContentLoaded', function(){
       populateAirports(Traivel.sample.airports, true);
     });
 
-  // 입력 시 자동완성: 2글자 이상이면 Amadeus 검색하여 datalist 채우기
+  // 입력 필드 자동완성 처리: 사용자가 2글자 이상 입력 시 Amadeus API를 통해 공항 정보를 검색하여 datalist를 갱신합니다.
   function debounce(fn, ms){
     let t; return (...args)=>{ clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
   }
   const handleTypeahead = debounce(async (ev)=>{
     try{
       const kw = String(ev.target.value || '').trim();
-      if(kw.length < 2) return; // 너무 짧으면 요청 안 함
+      if(kw.length < 2) return; // 검색어가 너무 짧으면 API 요청을 보내지 않습니다.
 
-      // 이미 선택된 형식(CODE - Name)인 경우 검색 건너뛰기
+      // 이미 올바른 형식(CODE - Name)으로 선택된 경우 중복 검색을 방지합니다.
       if(/^[A-Za-z]{3}\s-\s/.test(kw)) return;
 
       const res = await fetch(`/api/travel/airports?q=${encodeURIComponent(kw)}`, { headers: { Accept: 'application/json' } });
@@ -169,10 +169,10 @@ window.addEventListener('DOMContentLoaded', function(){
 
   function extractCode(inputValue){
     const s = String(inputValue || '').trim();
-    // 패턴: "CODE - NAME" 형태면 앞 3글자 코드를 사용
+    // 입력값이 "CODE - NAME" 형식이면 앞의 3글자 공항 코드를 추출하여 반환합니다.
     const m = s.match(/^([A-Za-z]{3})\b/);
     if(m) return m[1].toUpperCase();
-    // 매칭되는 공항/도시 라벨을 찾아 코드 반환
+    // 입력값과 일치하는 공항/도시 라벨을 찾아 해당 공항 코드를 반환합니다.
     const found = lastAirports.find(a => {
       const cityLabel = a.city ? ` (${a.city})` : '';
       const label = `${a.code} - ${a.name}${cityLabel}`.trim().toLowerCase();
@@ -221,7 +221,7 @@ window.addEventListener('DOMContentLoaded', function(){
     }
 
     Traivel.updateSection('search', search);
-    // 초기화된 선택 정보 제거
+    // 새로운 검색이 시작되므로 이전에 저장된 선택 정보들을 초기화합니다.
   Traivel.updateSection('flight', { outbound: null, inbound: null });
     Traivel.updateSection('hotels', []);
     Traivel.updateSection('activities', []);

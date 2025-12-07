@@ -13,7 +13,7 @@
   <body>
     <header class="site-header">
       <div class="brand"><a href="index.html">TRAIVEL</a></div>
-      <!-- 상단 공용 네비게이션은 이 페이지에서 숨김 -->
+      <!-- 상단 공용 네비게이션은 이 페이지에서 숨김 처리 (좌측 사이드바 사용) -->
       <nav class="nav hidden"></nav>
       <div class="auth">
         <a class="btn ghost" href="login.html">로그인</a>
@@ -22,7 +22,7 @@
     </header>
 
     <main class="container flights-wrap">
-      <!-- 좌측 붙박이 세로 네비 (마이페이지 삭제) -->
+      <!-- 좌측 사이드바 네비게이션 -->
       <aside class="side-nav">
         <div class="brand">TRAIVEL</div>
         <a aria-current="page" href="flights.html">항공</a>
@@ -34,12 +34,11 @@
         <a href="itinerary-output.html">일정 출력</a>
       </aside>
 
-      <!-- 우측 본문 -->
+      <!-- 우측 메인 콘텐츠 영역 -->
       <section>
         <h1 class="h1">항공사 검색</h1>
-        <!-- 검색(좌측) + 검색 버튼(중간) + 정렬(우측) -->
-
-        <!-- 중앙 목록: 테이블 (API 연동 대비) -->
+        
+        <!-- 검색 툴바: 검색어 입력, 검색 버튼, 정렬 옵션 -->
         <div class="table-head">
           <form class="toolbar-grid" id="searchForm" onsubmit="return false;" role="search">
             <input id="q" placeholder="항공사, 편명, 경로 검색" type="search" />
@@ -55,6 +54,7 @@
         </div>
 
         <div class="list-center">
+          <!-- 항공편 목록 테이블 -->
           <div class="table-card">
             <table aria-label="항공편 목록" class="flights">
               <thead>
@@ -69,12 +69,12 @@
               </thead>
               <tbody id="flightRows"></tbody>
             </table>
-            <div class="pagination-controls">
-              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 목록</button>
+            <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
             </div>
           </div>
 
-          <!-- 우측: 출발/복귀 항공편 고정 패널 -->
+          <!-- 우측 패널: 선택된 출발/복귀 항공편 정보 표시 -->
           <aside class="detail-card" id="flightDetail" aria-hidden="true">
             <div class="detail-inner">
               <h2 class="h2" id="stepTitle">출발편 선택</h2>
@@ -164,13 +164,13 @@
         };
         let step = 'outbound'; // 'outbound' | 'inbound'
 
-        // 상태 기반으로 API에서 실제 항공권을 가져옵니다.
-  let flights = [];
-  let currentRenderList = [];
-  let currentPage = 1;
-  const itemsPerPage = 20;
-  let airportsMap = new Map(); // IATA -> { name, city }
-  let airlineKoMap = new Map(); // IATA airline code -> Korean name
+        // API를 통해 실제 항공권 데이터를 가져와 저장할 변수들입니다.
+        let flights = [];
+        let currentRenderList = [];
+        let currentPage = 1;
+        const itemsPerPage = 20;
+        let airportsMap = new Map(); // IATA 코드 -> { name, city } 매핑
+        let airlineKoMap = new Map(); // IATA 항공사 코드 -> 한국어 이름 매핑
 
         async function loadAirlinesKo(){
           try{
@@ -180,7 +180,7 @@
               const obj = payload?.data || {};
               airlineKoMap = new Map(Object.entries(obj).map(([k,v]) => [String(k).toUpperCase(), String(v)]));
             }
-          }catch(_){ /* ignore */ }
+          }catch(_){ /* 무시 */ }
         }
         function getAirlineNameKo(code){
           const c = String(code || '').toUpperCase();
@@ -231,7 +231,7 @@
 
           if(end < currentRenderList.length){
             btnLoadNext.classList.remove('hidden');
-            btnLoadNext.textContent = '다음 목록';
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
           } else {
             btnLoadNext.classList.add('hidden');
           }
@@ -314,7 +314,7 @@
           if(step === 'outbound'){
             const data = saveFlightToState('outbound', tr);
             fillBox(outbound, data);
-            // 다음 단계: 복귀편 검색으로 전환
+            // 출발편 선택 완료 후, 복귀편 검색 단계로 전환합니다.
             step = 'inbound';
             stepTitle.textContent = '복귀편 선택';
             fetchFlightsFromAPI();
@@ -331,7 +331,7 @@
           selectFlight(tr);
         });
 
-        // 지우기 버튼(출발/복귀)
+        // 선택된 항공편(출발/복귀)을 취소하고 다시 검색 단계로 돌아갑니다.
         detailCard.addEventListener('click', (e)=>{
           const btn = e.target.closest('button[data-clear]');
           if(!btn) return;
@@ -341,7 +341,7 @@
           next[kind] = null;
           Traivel.updateSection('flight', next);
           fillBox(kind === 'outbound' ? outbound : inbound, null);
-          // 해당 단계로 다시 검색 전환
+          // 해당 단계(출발 또는 복귀)로 다시 검색 모드를 전환합니다.
           step = kind;
           stepTitle.textContent = (kind === 'outbound') ? '출발편 선택' : '복귀편 선택';
           fetchFlightsFromAPI();
@@ -352,7 +352,7 @@
   q.addEventListener('input', apply);
         q.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); }});
 
-        // Amadeus Flight Offers를 검색해서 flights 배열을 채우고 렌더링합니다.
+        // Amadeus Flight Offers API를 호출하여 항공편 목록을 가져오고 화면에 렌더링합니다.
         async function fetchFlightsFromAPI(){
           const origin = (step === 'outbound')
             ? (state.search?.departAirport || '').toUpperCase()
@@ -395,7 +395,7 @@
               if(!isNaN(r) && r>0){ window.__FX_RATES__[key] = r; return r; }
             }
           }catch(_){ }
-          // fallback 대략값 (네트워크 장애 시 표시만 유지)
+          // 환율 API 실패 시 대략적인 환율을 사용하여 표시합니다. (네트워크 장애 대비)
           window.__FX_RATES__[key] = 1300;
           return window.__FX_RATES__[key];
         }
@@ -431,9 +431,9 @@
                 currency: cur,
                 originalPrice: total
               });
-            }catch(_){/* ignore broken item */}
+            }catch(_){/* 데이터 파싱 오류 무시 */}
           }
-          // 최소한 한 건도 없으면 샘플로 대체
+          // 검색 결과가 하나도 없으면 샘플 데이터를 대신 표시합니다.
           return result.length ? result : Traivel.sample.flights.slice();
         }
 
@@ -449,7 +449,7 @@
 
         (async ()=>{
           await Promise.all([loadAirportsMap(), loadAirlinesKo()]);
-          // 저장된 선택 복원
+          // 이전에 저장된 선택 상태를 복원합니다.
           const saved = Traivel.getState().flight;
           if(saved?.outbound){ fillBox(outbound, saved.outbound); step = 'inbound'; stepTitle.textContent = '복귀편 선택'; }
           if(saved?.inbound){ fillBox(inbound, saved.inbound); }

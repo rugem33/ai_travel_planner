@@ -1,6 +1,10 @@
 import axios from 'axios'
 import { getRedisClient } from '../../utils/redis.js'
 
+// (4) PHP 또는 서버 응용프로그램을 이용한 JSON 파일 기반 데이터 저장 및 검색 기능
+// Amadeus API와 연동하여 항공권 및 공항 정보를 검색하는 서비스 모듈입니다.
+// OAuth2 인증 토큰을 관리하고, 검색 결과를 JSON 형식으로 가공하여 반환합니다.
+
 const AMA_BASE_URL = 'https://test.api.amadeus.com'
 const TOKEN_CACHE_KEY = 'amadeus_access_token'
 const TOKEN_TTL_SECONDS = 15 * 60
@@ -9,6 +13,7 @@ const AIRPORT_KEYWORD_COOLDOWN_MS = 5 * 60 * 1000
 
 const airportKeywordCooldown = new Map()
 
+// 공항 검색 키워드 정규화 함수
 function normalizeAirportKeyword (airportCode) {
   if (typeof airportCode !== 'string') return null
   const keyword = airportCode.trim().toUpperCase()
@@ -16,6 +21,7 @@ function normalizeAirportKeyword (airportCode) {
   return keyword
 }
 
+// 키워드 쿨다운 확인 함수 (API 과도한 호출 방지)
 function isKeywordUnderCooldown (keyword) {
   const expiresAt = airportKeywordCooldown.get(keyword)
   if (!expiresAt) return false
@@ -26,12 +32,14 @@ function isKeywordUnderCooldown (keyword) {
   return true
 }
 
+// 키워드 쿨다운 시작 함수
 function startKeywordCooldown (keyword, reason) {
   const expiresAt = Date.now() + AIRPORT_KEYWORD_COOLDOWN_MS
   airportKeywordCooldown.set(keyword, expiresAt)
   console.warn('airport keyword added to cooldown', { keyword, reason, until: new Date(expiresAt).toISOString() })
 }
 
+// Amadeus API 액세스 토큰 발급 및 캐싱 함수
 async function getAccessToken () {
   const redis = await getRedisClient()
   const cachedToken = await redis.get(TOKEN_CACHE_KEY)
@@ -113,6 +121,7 @@ export async function searchAirports ({ keyword, subType = 'AIRPORT', pageLimit 
   }
 }
 
+// 항공권 검색 함수
 export async function fetchFlights ({ origin, destination, departureDate, returnDate, adults }) {
   const token = await getAccessToken()
   const params = {

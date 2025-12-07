@@ -1,4 +1,5 @@
 (function(){
+  // 인증 관련 API 엔드포인트 정의
   const TOKEN_ENDPOINTS = {
     signup: '/api/auth/signup',
     login: '/api/auth/login',
@@ -9,6 +10,7 @@
   let currentUser = null
   let loadingSession = false
 
+  // Traivel 전역 상태와 사용자 정보를 동기화합니다.
   function syncTraivelState(user){
     if(!window.Traivel || typeof window.Traivel.getState !== 'function') return
     try {
@@ -20,6 +22,7 @@
     }
   }
 
+  // 헤더의 인증 영역(로그인/회원가입 또는 사용자 정보/로그아웃)을 렌더링합니다.
   function renderAuth(){
     const containers = document.querySelectorAll('.auth')
     if(!containers.length) return
@@ -69,6 +72,7 @@
     })
   }
 
+  // 로그아웃 후 현재 페이지에 따라 적절한 페이지로 리다이렉트합니다.
   function handleRedirectAfterLogout(){
     const filename = (window.location.pathname.split('/').pop() || '').toLowerCase()
     if(filename === 'mypage.html'){
@@ -90,7 +94,7 @@
     try {
       await fetch(TOKEN_ENDPOINTS.logout, { method: 'POST', credentials: 'include' })
     } catch(_err) {
-      // ignore network failures
+      // 네트워크 오류는 무시합니다.
     }
 
     currentUser = null
@@ -114,19 +118,19 @@
         const data = await response.json()
         currentUser = data.user || null
         
-        // 마이페이지 프로필 이미지 업데이트
+        // 마이페이지: 프로필 이미지 업데이트
         const avatarImg = document.getElementById('avatarImg')
         if (avatarImg && currentUser && currentUser.profileImage) {
           avatarImg.src = currentUser.profileImage
         }
 
-        // 마이페이지 자기소개 업데이트
+        // 마이페이지: 자기소개 텍스트 업데이트
         const introText = document.getElementById('introText')
         if (introText && currentUser && currentUser.introduction) {
           introText.value = currentUser.introduction
         }
 
-        // 마이페이지 정보 업데이트
+        // 마이페이지: 사용자 기본 정보(ID, 닉네임, 이메일) 업데이트
         const infoId = document.getElementById('infoId')
         const infoNickname = document.getElementById('infoNickname')
         const infoEmail = document.getElementById('infoEmail')

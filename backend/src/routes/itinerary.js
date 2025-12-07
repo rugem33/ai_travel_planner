@@ -5,7 +5,7 @@ import { verifyToken } from '../utils/token.js'
 const router = Router()
 const TOKEN_COOKIE = 'traivel_auth_token'
 
-// Save Itinerary
+// 일정 저장 라우트
 router.post('/', async (req, res) => {
   const token = req.cookies?.[TOKEN_COOKIE]
   if (!token) {
@@ -24,7 +24,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ message: '제목과 내용이 필요합니다.' })
   }
 
-  const itineraryType = type || 'saved' // default to saved
+  const itineraryType = type || 'saved' // 기본값: saved
 
   try {
     const client = await connectPostgres()
@@ -39,7 +39,7 @@ router.post('/', async (req, res) => {
   }
 })
 
-// Get Itinerary List
+// 일정 목록 조회 라우트
 router.get('/list', async (req, res) => {
   const token = req.cookies?.[TOKEN_COOKIE]
   if (!token) {
@@ -55,9 +55,7 @@ router.get('/list', async (req, res) => {
 
   try {
     const client = await connectPostgres()
-    // memo 컬럼이 없을 수도 있으므로 확인 필요하지만, 일단 있다고 가정하거나 쿼리 수정
-    // created_at은 기본적으로 있을 것으로 가정
-    // type='saved' 인 것만 조회
+    // 사용자의 저장된 일정 목록 조회 (최신순 정렬)
     const result = await client.query(
       "SELECT id, title, created_at, memo, content FROM itineraries WHERE user_id = $1 AND type = 'saved' ORDER BY created_at DESC",
       [user.id]
@@ -69,7 +67,7 @@ router.get('/list', async (req, res) => {
   }
 })
 
-// Update Memo
+// 일정 메모 수정 라우트
 router.put('/:id/memo', async (req, res) => {
   const token = req.cookies?.[TOKEN_COOKIE]
   if (!token) return res.status(401).json({ message: '로그인이 필요합니다.' })
@@ -100,7 +98,7 @@ router.put('/:id/memo', async (req, res) => {
   }
 })
 
-// Delete Itinerary
+// 일정 삭제 라우트
 router.delete('/:id', async (req, res) => {
   const token = req.cookies?.[TOKEN_COOKIE]
   if (!token) return res.status(401).json({ message: '로그인이 필요합니다.' })
@@ -130,7 +128,7 @@ router.delete('/:id', async (req, res) => {
   }
 })
 
-// Get Itinerary (Public)
+// 일정 상세 조회 라우트 (공유용, 인증 불필요)
 router.get('/:id', async (req, res) => {
   const { id } = req.params
   try {

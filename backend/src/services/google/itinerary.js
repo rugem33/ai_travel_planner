@@ -1,8 +1,11 @@
 import axios from 'axios'
+import { fetchImageForQuery } from './places.js'
 
+// Google Gemini API 엔드포인트 및 기본 모델 설정
 const GOOGLE_AI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 const DEFAULT_GOOGLE_MODEL = 'gemini-2.5-flash'
 
+// 일정 생성 관련 커스텀 에러 클래스
 class ItineraryError extends Error {
   constructor (message, { status = 500, code = 'ITINERARY_ERROR', details = null } = {}) {
     super(message)
@@ -13,16 +16,19 @@ class ItineraryError extends Error {
   }
 }
 
+// 날짜 형식 유효성 검사 함수
 function isDateLike (value) {
   if (typeof value !== 'string' || !value.trim()) return false
   const parsed = Date.parse(value)
   return !Number.isNaN(parsed)
 }
 
+// 배열 보장 함수 (배열이 아니면 빈 배열 반환)
 function ensureArray (value) {
   return Array.isArray(value) ? value : []
 }
 
+// 기존 일정 데이터 정제 함수 (AI 프롬프트용)
 function sanitizeCurrentItinerary (columns) {
   return ensureArray(columns).map(col => ({
     date: String(col?.date || ''),
@@ -37,18 +43,22 @@ function sanitizeCurrentItinerary (columns) {
       locked: item?.locked === true,
       mode: item?.mode ? String(item.mode) : undefined,
       minutes: typeof item?.minutes === 'number' ? item.minutes : undefined
-      // image removed to save tokens
+      // 토큰 절약을 위해 이미지는 제거함
     }))
   }))
 }
 
+// AI 프롬프트 구성 함수
 function buildPrompt ({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems, useCar }) {
+  // 활동 시간 윈도우 텍스트 생성
   const timeWindowText = activityTimes?.byDate && Object.keys(activityTimes.byDate).length
     ? 'Use per-day time windows from activityTimes.byDate; if a date is missing, fall back to activityTimes.defaultStart and activityTimes.defaultEnd.'
     : `Use local time 24h format with "HH:MM ~ HH:MM" ranges inside preferred window (${activityTimes.start} - ${activityTimes.end}).`
 
+  // 이동 수단 옵션 설정
   const transportModes = useCar ? '도보, 자동차, 열차, 지하철' : '도보, 열차, 지하철 (Do NOT use 자동차/Car/Taxi)'
 
+  // 시스템 프롬프트 작성
   const systemPrompt = `You are an expert travel planner. Create a structured itinerary.
 
 Output rules:
@@ -106,6 +116,7 @@ Use the following mapping for the 'category' field. The value must be one of the
 - **CRITICAL**: When scheduling a selected item (hotel, restaurant, attraction), you MUST copy its \`id\` (or \`hotelId\`) from the input to the \`id\` field of the output item. This is required to link images.
 - Use the exact \`name\` from the input.`
 
+  // 사용자 데이터 구성
   const userContent = {
     tripWindow: { startDate, endDate },
     activityTimes,
@@ -126,6 +137,7 @@ Use the following mapping for the 'category' field. The value must be one of the
   return { systemPrompt, userContent: JSON.stringify(userContent, null, 2) }
 }
 
+// 시간 범위 문자열 정규화 함수
 function normalizeTimeRange (value) {
   if (typeof value !== 'string') return ''
   const compact = value.replace(/\s+/g, ' ').trim()
@@ -133,19 +145,19 @@ function normalizeTimeRange (value) {
   return compact
 }
 
+// AI 응답 데이터(JSON)를 앱 내부 구조로 정규화하는 함수
 function normalizeColumns (rawColumns) {
   const columns = []
   ensureArray(rawColumns).forEach(col => {
     const date = String(col?.date || '').trim()
     if (!date) return
     const items = []
-    // Support both 'items' and 'activities' (Gemini often returns 'activities')
+    // 'items'와 'activities' 필드 모두 지원 (Gemini가 가끔 'activities'로 반환하는 경우 대응)
     const rawItems = ensureArray(col?.items || col?.activities)
 
     rawItems.forEach(it => {
-      // Handle Transport
-      // Check for nested transport object or direct properties
-      // Gemini sometimes embeds transport info in an activity item
+      // 이동(Transport) 항목 처리
+      // 중첩된 transport 객체 또는 직접 속성 확인
       if (it?.type === 'transport' || it?.transport) {
         const mode = it?.transport?.mode || it?.mode || '도보'
         const minutes = Number(it?.transport?.minutes || it?.minutes)
@@ -158,19 +170,16 @@ function normalizeColumns (rawColumns) {
             minutes,
             description: String(description)
           })
-          // If it is primarily a transport item, stop here.
-          // However, if it has significant activity data (unlikely based on logs), we might miss it.
-          // Based on logs, transport items are distinct "move" steps.
+          // 이동 항목은 여기서 처리 완료
           return
         }
       }
 
-      // Handle Regular Item
-      // Gemini 2.5 often puts name in place.name or just uses description
+      // 일반 활동 항목 처리
       const name = String(it?.name || it?.place?.name || it?.activity || it?.description || '').trim()
       if (!name) return
 
-      // Normalize time: prefer 'time', fallback to 'start' or 'start ~ end'
+      // 시간 정규화: 'time' 필드 우선, 없으면 'start' 또는 'start ~ end' 조합 사용
       let timeStr = normalizeTimeRange(it?.time || '')
       if (!timeStr && it?.start) {
         timeStr = it.start
@@ -199,12 +208,14 @@ function normalizeColumns (rawColumns) {
   return columns
 }
 
+// 날짜 포맷팅 함수 (YYYY-MM-DD)
 function formatDate (value) {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date?.getTime())) return ''
   return date.toISOString().slice(0, 10)
 }
 
+// AI 응답 실패 시 폴백(기본) 일정 데이터 생성 함수
 function buildFallbackColumns ({ startDate, endDate, currentItems }) {
   const columnsMap = new Map()
   ensureArray(currentItems).forEach(col => {
@@ -225,6 +236,7 @@ function buildFallbackColumns ({ startDate, endDate, currentItems }) {
   return columns
 }
 
+// 활동 시간 설정 정규화 함수
 function normalizeActivityTimes (input, { startDate, endDate }) {
   const firstEntry = Array.isArray(input) && input.length ? input[0] : null
   const defaultStart = input?.start || firstEntry?.start || '09:00'
@@ -261,7 +273,9 @@ function normalizeActivityTimes (input, { startDate, endDate }) {
   }
 }
 
+// 일정 생성 메인 함수
 export async function buildItinerary (payload = {}) {
+  // API 키 확인
   if (!process.env.GOOGLE_AI_API_KEY) {
     throw new ItineraryError('Google AI API Key가 설정되지 않았습니다.', { status: 500, code: 'MISSING_API_KEY' })
   }
@@ -272,6 +286,7 @@ export async function buildItinerary (payload = {}) {
     throw new ItineraryError('여행 시작일과 종료일이 필요합니다.', { status: 400, code: 'INVALID_DATE' })
   }
 
+  // 입력 데이터 정리
   const flights = ensureArray(payload?.flights)
   const hotels = ensureArray(payload?.hotels)
   const attractions = ensureArray(payload?.attractions)
@@ -283,7 +298,8 @@ export async function buildItinerary (payload = {}) {
   const envModel = typeof process.env.GOOGLE_AI_MODEL === 'string' ? process.env.GOOGLE_AI_MODEL.trim() : ''
   const resolvedModel = envModel || DEFAULT_GOOGLE_MODEL
 
-  // 1. Build Image Map (ID/Name -> Image URL)
+  // 1. 이미지 맵 생성 (ID/이름 -> 이미지 URL)
+  // AI는 텍스트만 반환하므로, 나중에 이미지를 다시 연결하기 위해 매핑을 미리 생성
   const imageMap = new Map()
   const addToMap = (items) => {
     ensureArray(items).forEach(item => {
@@ -311,12 +327,14 @@ export async function buildItinerary (payload = {}) {
   addToMap(restaurants)
   ensureArray(payload?.currentItems).forEach(col => addToMap(col.items))
 
+  // 프롬프트 생성
   const { systemPrompt, userContent } = buildPrompt({ startDate, endDate, flights, hotels, attractions, restaurants, activityTimes, currentItems, useCar })
 
   try {
     console.log('[buildItinerary] Calling Google AI API...')
     const url = `${GOOGLE_AI_API_URL}/${resolvedModel}:generateContent?key=${process.env.GOOGLE_AI_API_KEY}`
 
+    // Google AI API 호출
     const response = await axios.post(
       url,
       {
@@ -358,6 +376,7 @@ export async function buildItinerary (payload = {}) {
       throw new ItineraryError('일정 JSON 해석에 실패했습니다.', { status: 502, code: 'PARSE_ERROR', details: content })
     }
 
+    // 응답 데이터 정규화
     let columns = normalizeColumns(Array.isArray(parsed) ? parsed : (parsed.columns || parsed.itinerary || parsed.plan || parsed.tripPlan || parsed.schedule))
     const warnings = []
     if (!columns.length) {
@@ -365,19 +384,19 @@ export async function buildItinerary (payload = {}) {
       columns = buildFallbackColumns({ startDate, endDate, currentItems })
     }
 
-    // 2. Restore Images & Merge Consecutive Transports
-    columns.forEach(col => {
+    // 2. 이미지 복원 및 연속된 이동 항목 병합
+    await Promise.all(columns.map(async (col) => {
       if (Array.isArray(col.items)) {
-        // 2-1. Restore Images
-        col.items.forEach(item => {
+        // 2-1. 이미지 복원
+        await Promise.all(col.items.map(async (item) => {
           if (!item.image) {
-            // Try ID match
+            // ID 매칭 시도
             if (item.id && imageMap.has(String(item.id))) {
               item.image = imageMap.get(String(item.id))
               return
             }
 
-            // Try Name match
+            // 이름 매칭 시도
             const name = (item.name || '').trim()
             if (name) {
               if (imageMap.has(name)) {
@@ -391,7 +410,7 @@ export async function buildItinerary (payload = {}) {
               }
             }
 
-            // Try Place match
+            // 장소명 매칭 시도
             const place = (item.place || '').trim()
             if (place) {
               if (imageMap.has(place)) {
@@ -401,12 +420,21 @@ export async function buildItinerary (payload = {}) {
               const normalized = place.toLowerCase().replace(/\s+/g, '')
               if (imageMap.has(normalized)) {
                 item.image = imageMap.get(normalized)
+                return
+              }
+            }
+
+            // 폴백: Google Places 텍스트 검색으로 이미지 가져오기
+            if (item.type !== 'transport' && name) {
+              const fetchedImage = await fetchImageForQuery(name)
+              if (fetchedImage) {
+                item.image = fetchedImage
               }
             }
           }
-        })
+        }))
 
-        // 2-2. Merge Consecutive Transports
+        // 2-2. 연속된 이동 항목 병합
         const mergedItems = []
         let pendingTransport = null
 
@@ -442,7 +470,7 @@ export async function buildItinerary (payload = {}) {
         }
         col.items = mergedItems
       }
-    })
+    }))
 
     return {
       columns,

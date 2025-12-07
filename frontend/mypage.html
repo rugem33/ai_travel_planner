@@ -17,7 +17,6 @@
     <a href="attractions.html">관광지</a>
     <a href="restaurants.html">식당</a>
     <a href="itinerary-create.html">일정 생성</a>
-    <a href="itinerary-edit.html">일정 편집</a>
     <a href="itinerary-output.html">일정 출력</a>
   </nav>
   <div class="auth">
@@ -26,7 +25,7 @@
 </header>
 
 <main class="container mypage-wrap">
-  <!-- 좌측: 프로필 이미지 (텍스트 제거, 클릭 가능) -->
+  <!-- 좌측: 프로필 이미지 영역 (클릭하여 이미지 업로드 가능) -->
   <aside class="mypage-left">
     <button class="profile-avatar btn-plain" id="avatarBtn" aria-label="프로필 이미지 업로드">
       <img id="avatarImg" alt="프로필 이미지 미리보기" src="" />
@@ -34,9 +33,9 @@
     <input type="file" id="avatarFile" accept="image/*" hidden />
   </aside>
 
-  <!-- 우측: 닉네임, 자기소개, 정보 패널 -->
+  <!-- 우측: 사용자 정보 및 일정 목록 패널 -->
   <section class="mypage-right">
-    <!-- 탭 버튼 -->
+    <!-- 탭 버튼: 내 정보 / 내 일정 목록 전환 -->
     <div class="tabs mb-3">
       <button class="tab-btn active" data-target="myInfoSection">내 정보</button>
       <button class="tab-btn" data-target="myItinerarySection">내 일정 목록</button>
@@ -44,7 +43,7 @@
 
     <!-- 내 정보 섹션 -->
     <div id="myInfoSection">
-      <!-- 자기소개: 입력란 + 버튼 -->
+      <!-- 자기소개 입력 및 저장 영역 -->
       <div class="intro-row">
         <div class="pill pill-md">자기소개</div>
         <textarea class="intro-text" id="introText" rows="3" placeholder="자기소개를 입력하세요."></textarea>
@@ -53,7 +52,7 @@
         </div>
       </div>
 
-      <!-- 정보 프레임: 프로필/닉네임/자기소개 아래 배치 -->
+      <!-- 사용자 기본 정보 표시 (ID, 닉네임, 이메일) -->
       <section class="panel info-panel">
         <div class="kv-list">
           <p><strong>ID :</strong> <span id="infoId"></span></p>
@@ -101,7 +100,7 @@
             </tr>
           </thead>
           <tbody id="itinListBody">
-            <!-- JS로 렌더링 -->
+            <!-- 자바스크립트로 일정 목록이 여기에 렌더링됩니다. -->
           </tbody>
         </table>
       </div>
@@ -157,7 +156,7 @@
 </div>
 
 <script>
-// 프로필 이미지 클릭/미리보기 및 업로드
+// 프로필 이미지 클릭 시 파일 선택창을 열고, 이미지 업로드 및 미리보기를 처리합니다.
 (function(){
   const btn = document.getElementById('avatarBtn');
   const file = document.getElementById('avatarFile');
@@ -182,7 +181,7 @@
       img.src = json.profileImage;
       alert('프로필 이미지가 변경되었습니다.');
       
-      // 현재 사용자 정보 갱신 (선택 사항)
+      // 필요 시 현재 사용자 정보를 갱신하거나 페이지를 새로고침할 수 있습니다.
       // window.location.reload(); 
     } catch (err) {
       console.error(err);
@@ -191,10 +190,10 @@
   });
 })();
 
-// 자기소개 변경
+// 자기소개 변경 버튼 클릭 시 서버에 변경 내용을 저장합니다.
 document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
   const v = document.getElementById('introText').value.trim();
-  // 빈 문자열도 허용 (삭제)
+  // 빈 문자열도 허용하여 자기소개를 삭제할 수 있도록 합니다.
   
   try {
     const res = await fetch('/api/auth/introduction', {
@@ -212,7 +211,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
   }
 });
 
-// PASSWORD 변경 모달
+// 비밀번호 변경 모달 관련 로직
 (function(){
   const openBtn = document.getElementById('btnPwChange');
   const modal = document.getElementById('pwModal');
@@ -228,7 +227,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
   function validate(){
     const a = pw1.value; 
     const b = pw2.value;
-    // 조건 제거: 길이 제한 등 삭제, 확인만 일치하면 됨
+    // 비밀번호 길이 제한 등의 복잡한 조건은 제거하고, 두 비밀번호가 일치하는지만 확인합니다.
     if(!a){ err.textContent='비밀번호를 입력해 주세요.'; return false; }
     if(a !== b){ err.textContent='비밀번호가 일치하지 않습니다.'; return false; }
     err.textContent=''; return true;
@@ -260,7 +259,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
   document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && modal.getAttribute('aria-hidden')==='false') close(); });
 })();
 
-// === 내 일정 목록 및 탭 로직 ===
+// === 내 일정 목록 및 탭 전환 로직 ===
 (function(){
   const tabs = document.querySelectorAll('.tab-btn');
   const sections = {
@@ -271,7 +270,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
   let allItineraries = [];
   let currentMemoId = null;
 
-  // 탭 전환
+  // 탭 버튼 클릭 시 해당 섹션을 표시하고, 일정 목록 탭인 경우 데이터를 로드합니다.
   tabs.forEach(btn => {
     btn.addEventListener('click', () => {
       tabs.forEach(b => b.classList.remove('active'));
@@ -287,7 +286,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
     });
   });
 
-  // 일정 목록 불러오기
+  // 서버에서 일정 목록을 비동기로 불러옵니다.
   async function loadItineraries() {
     try {
       const res = await fetch('/api/itinerary/list');
@@ -300,7 +299,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
     }
   }
 
-  // 렌더링 (필터/정렬 적용)
+  // 불러온 일정 목록을 필터링 및 정렬하여 테이블에 렌더링합니다.
   function renderItineraries() {
     const tbody = document.getElementById('itinListBody');
     const searchVal = document.getElementById('itinSearch').value.trim().toLowerCase();
@@ -310,25 +309,25 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
 
     let list = [...allItineraries];
 
-    // 검색
+    // 검색어 필터링 (일정명 기준)
     if (searchVal) {
       list = list.filter(item => item.title.toLowerCase().includes(searchVal));
     }
 
-    // 기간 필터 (생성일 기준)
+    // 기간 필터링 (생성일 기준)
     if (startDate) {
       list = list.filter(item => new Date(item.created_at) >= new Date(startDate));
     }
     if (endDate) {
-      // 종료일은 해당일 23:59:59까지 포함하도록 처리하거나 단순 비교
+      // 종료일은 해당일의 23:59:59까지 포함하도록 설정합니다.
       const end = new Date(endDate);
       end.setHours(23, 59, 59, 999);
       list = list.filter(item => new Date(item.created_at) <= end);
     }
 
-    // 정렬
+    // 정렬 로직 적용
     list.sort((a, b) => {
-      if (sortVal === 'id_desc') return b.id - a.id; // ID는 숫자라고 가정 (DB serial)
+      if (sortVal === 'id_desc') return b.id - a.id; // ID는 숫자(DB serial)라고 가정
       if (sortVal === 'id_asc') return a.id - b.id;
       if (sortVal === 'title_asc') return a.title.localeCompare(b.title);
       if (sortVal === 'title_desc') return b.title.localeCompare(a.title);
@@ -342,8 +341,8 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
     }
 
     list.forEach((item, index) => {
-      // 번호: 등록 순서 (ID 사용하거나 index 사용. 요구사항: "일정번호는 일정 등록 순서로 부여" -> ID가 적절)
-      // 여행기간: content JSON 파싱
+      // 번호: DB ID를 사용 (일정 등록 순서 유지)
+      // 여행기간: content JSON 파싱하여 시작일과 종료일 추출
       let period = '-';
       try {
         if (item.content && Array.isArray(item.content.columns) && item.content.columns.length > 0) {
@@ -376,7 +375,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
       tbody.appendChild(tr);
     });
 
-    // 이벤트 위임 대신 직접 바인딩 (간단히)
+    // 각 버튼에 이벤트 리스너 바인딩 (이벤트 위임 대신 직접 바인딩)
     tbody.querySelectorAll('.btn-memo').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = e.target.dataset.id;
@@ -398,7 +397,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
     });
   }
 
-  // 필터/정렬 이벤트
+  // 필터 및 정렬 컨트롤 이벤트 리스너
   document.getElementById('itinSearchBtn').addEventListener('click', renderItineraries);
   document.getElementById('itinFilterBtn').addEventListener('click', renderItineraries);
   document.getElementById('itinSort').addEventListener('change', renderItineraries);
@@ -406,7 +405,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
     if (e.key === 'Enter') renderItineraries();
   });
 
-  // 메모 모달 로직
+  // 메모 모달 관련 로직
   const memoModal = document.getElementById('memoModal');
   const memoText = document.getElementById('memoText');
   
@@ -434,10 +433,10 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
       if (!res.ok) throw new Error('메모 저장 실패');
       
       alert('메모가 저장되었습니다.');
-      // 로컬 데이터 업데이트
+      // 로컬 데이터 업데이트 및 재렌더링 (메모 내용은 리스트에 보이지 않지만 데이터는 갱신됨)
       const item = allItineraries.find(i => i.id == currentMemoId);
       if (item) item.memo = newMemo;
-      renderItineraries(); // 다시 렌더링 (메모 내용은 리스트에 안보이지만 데이터는 갱신됨)
+      renderItineraries(); 
       closeMemoModal();
     } catch (err) {
       console.error(err);
@@ -445,7 +444,7 @@ document.getElementById('introSaveBtn').addEventListener('click', async ()=>{
     }
   });
 
-  // 삭제 로직
+  // 일정 삭제 로직
   async function deleteItinerary(id) {
     if (!confirm('정말로 이 일정을 삭제하시겠습니까?')) return;
     try {

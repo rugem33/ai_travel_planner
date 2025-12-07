@@ -59,9 +59,9 @@
 		<h1 class="h1">
 		관광지
 		</h1>
-		<!-- 상단: 검색 -->
-		<!-- 검색 아래: 좌측 하단 필터 버튼 / 우측 하단 정렬 -->
-		<!-- 목록: 중앙 테이블 -->
+		<!-- 상단: 검색 폼 -->
+		<!-- 검색 아래: 좌측 하단 필터 버튼 / 우측 하단 정렬 옵션 -->
+		<!-- 목록: 중앙 테이블 영역 -->
 		<div class="table-head">
 		<form class="toolbar-grid" onsubmit="return false;" role="search">
 			<input id="q" placeholder="관광지명, 지역, 키워드 검색" type="search"/>
@@ -173,12 +173,12 @@
 			</thead>
                         <tbody id="attrRows"></tbody>
                         </table>
-                        <div class="pagination-controls">
-                            <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 목록</button>
+                        <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+                            <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
                         </div>
                 </div>
 
-                <!-- 우측: 선택한 관광지 리스트 -->
+                <!-- 우측: 선택한 관광지 목록 표시 -->
                 <aside class="detail-card" id="attrDetail">
                         <div class="detail-inner">
                                 <h2 class="h2">선택한 관광지</h2>
@@ -263,6 +263,7 @@
                 updateStatus();
         }
 
+        // 도착 공항의 위도/경도 정보를 확보합니다.
         async function ensureArrivalCoords(){
                 if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
                 const code = String(state.search?.arrivalAirport || '').trim();
@@ -295,10 +296,12 @@
                 fCategory.value = options.includes(current) ? current : '';
         }
 
+        // API를 통해 관광지 목록을 가져옵니다.
         async function baseList(options = {}){
                 const preferSample = options.preferSample === true;
                 const force = options.force === true;
 
+                // 샘플 데이터 사용 모드일 경우
                 if(preferSample){
                         let list = Traivel.sample.attractions.slice();
                         if(targetCity){
@@ -313,6 +316,7 @@
                         return list;
                 }
 
+                // 캐시된 데이터가 있고, 에러가 없으며, 샘플이 아니고, 강제 갱신이 아닐 경우 캐시 반환
                 if(cachedList.length && !lastError && !usedSample && !force){
                         return cachedList.slice();
                 }
@@ -404,12 +408,13 @@
 
           if(end < currentRenderList.length){
             btnLoadNext.classList.remove('hidden');
-            btnLoadNext.textContent = '다음 목록';
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
           } else {
             btnLoadNext.classList.add('hidden');
           }
         }
 
+        // 필터 및 정렬 적용
         async function apply(force){
                 const kw = (q.value||'').trim().toLowerCase();
                 let list = await baseList({ preferSample: demoMode, force: !!force });
@@ -436,6 +441,7 @@
                 renderPage();
         }
 
+        // 선택된 관광지 목록 동기화
         function syncSelected(){
                 const selected = Traivel.getState().attractions || [];
                 selectedList.innerHTML = '';
@@ -456,6 +462,7 @@
                 empty.style.display = selected.length ? 'none' : '';
         }
 
+        // 테이블 내 선택 버튼 이벤트
         tbody.addEventListener('click', (e)=>{
                 const btn = e.target.closest('button.select-attr');
                 if(!btn) return;
@@ -471,6 +478,7 @@
                 syncSelected();
         });
 
+        // 선택 목록 내 삭제 버튼 이벤트
         selectedList.addEventListener('click', (e)=>{
                 const btn = e.target.closest('button[data-name]');
                 if(!btn) return;

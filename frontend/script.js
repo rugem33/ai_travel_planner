@@ -1,99 +1,13 @@
 /*
-  TRAIVEL core frontend utilities
-  - Global state management via localStorage
-  - Sample data fallbacks
-  - API helpers for airports
+  TRAIVEL 프론트엔드 핵심 유틸리티
+  - localStorage를 이용한 전역 상태 관리
+  - 샘플 데이터 제공 (공항, 항공편, 숙소 등)
+  - 공항 정보 API 헬퍼 함수
 */
-(function(){
-  const STORAGE_KEY = 'traivelState';
 
-  function readState(){
-    try{
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if(raw){ return JSON.parse(raw); }
-    }catch(_){ /* ignore */ }
-    return {
-      search: {
-        departAirport: '',
-        arrivalAirport: '',
-        pax: 1,
-        departDate: '',
-        returnDate: '',
-        arrivalLat: null,
-        arrivalLng: null
-      },
-      flight: { outbound: null, inbound: null },
-      hotels: [],
-      activities: [],
-      attractions: [],
-    restaurants: [],
-      itinerary: { generatedAt: null, columns: [], htmlSnapshot: '', meta: null }
-    };
-  }
-
-  function writeState(next){
-    try{
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    }catch(_){ /* ignore */ }
-  }
-
-  async function fetchAirports(keyword){
-    const params = new URLSearchParams();
-    if(typeof keyword === 'string' && keyword.trim()){
-      params.set('q', keyword.trim());
-    }
-    const url = '/api/travel/airports' + (params.toString() ? `?${params.toString()}` : '');
-    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
-    if(!res.ok){ throw new Error(`HTTP ${res.status}`); }
-    const payload = await res.json();
-    return Array.isArray(payload?.data) ? payload.data : [];
-  }
-
-  const sample = {
-    airports: [
-      { code: 'ICN', name: 'Incheon Intl', city: 'Seoul', country: 'Korea' },
-      { code: 'GMP', name: 'Gimpo Intl', city: 'Seoul', country: 'Korea' },
-      { code: 'PUS', name: 'Gimhae Intl', city: 'Busan', country: 'Korea' },
-      { code: 'CJU', name: 'Jeju Intl', city: 'Jeju', country: 'Korea' },
-      { code: 'NRT', name: 'Narita Intl', city: 'Tokyo', country: 'Japan' },
-      { code: 'HND', name: 'Haneda', city: 'Tokyo', country: 'Japan' },
-      { code: 'JFK', name: 'John F. Kennedy Intl', city: 'New York', country: 'USA' },
-      { code: 'LAX', name: 'Los Angeles Intl', city: 'Los Angeles', country: 'USA' }
-    ],
-    flights: [
-      { airline: 'KE', code: 'KE123', from: 'ICN', to: 'NRT', depart: '09:10', arrive: '11:30', price: 185000 },
-      { airline: 'OZ', code: 'OZ456', from: 'GMP', to: 'HND', depart: '13:20', arrive: '15:35', price: 172000 },
-      { airline: 'JL', code: 'JL789', from: 'ICN', to: 'HND', depart: '18:40', arrive: '20:55', price: 214000 }
-    ]
-  };
-
-  // Expand sample flights to support paging UI (20+ items)
-  for(let i = 0; i < 30; i++){
-    const base = sample.flights[i % sample.flights.length];
-    sample.flights.push(Object.assign({}, base, {
-      code: `${base.code}-${i+1}`,
-      price: Number(base.price || 0) + (i * 3500)
-    }));
-  }
-
-  const Traivel = {
-    getState: () => readState(),
-    setState: (next) => { writeState(next); return next; },
-    updateSection: (key, value) => {
-      const state = readState();
-      state[key] = value;
-      writeState(state);
-      return state;
-    },
-    clear: () => { try{ localStorage.removeItem(STORAGE_KEY); }catch(_){ } },
-    fetchAirports,
-    sample
-  };
-
-  window.Traivel = Traivel;
-})();
 (function(global){
   const STORAGE_KEY = 'traivel.state.v1';
+  // 기본 상태 정의: 검색 조건, 선택된 항공편/숙소/활동, 생성된 일정, 사용자 정보 등
   const defaultState = {
     search: {
       departAirport: '',
@@ -204,7 +118,7 @@
     { name: '시티 라운지', area: '도심', city: '오사카', checkin: '15:00', checkout: '12:00', rating: 4.4, price: 112000 },
     { name: '리버 파크', area: '강변', city: '뉴욕', checkin: '15:00', checkout: '11:00', rating: 4.7, price: 245000 }
   ];
-  // Expand sample hotels to test pagination
+  // 페이지네이션 테스트를 위해 샘플 호텔 데이터를 확장합니다.
   for(let i=0; i<20; i++){
     const base = sampleHotels[i % sampleHotels.length];
     sampleHotels.push(Object.assign({}, base, { name: base.name + ' ' + (i+1), hotelId: 'sample-h-'+i }));
@@ -218,7 +132,7 @@
     { name: '오사카 성', area: '도심', city: '오사카', category: '유적', popular: 94, smoking: 'no' },
     { name: '리버 워크', area: '강변', city: '뉴욕', category: '자연', popular: 90, smoking: 'no' }
   ];
-  // Expand sample attractions
+  // 샘플 관광지 데이터를 확장합니다.
   for(let i=0; i<20; i++){
     const base = sampleAttractions[i % sampleAttractions.length];
     sampleAttractions.push(Object.assign({}, base, { name: base.name + ' ' + (i+1), id: 'sample-a-'+i }));
@@ -231,7 +145,7 @@
     { name: '트라토리아 루나', area: '강변', city: '도쿄', category: '양식', rating: 4.8, smoking: 'no', late: 'yes', opening: '12:00', closing: '02:00' },
     { name: '소바 이즈미', area: '도심', city: '오사카', category: '일식', rating: 4.5, smoking: 'no', late: 'yes', opening: '11:00', closing: '01:30' }
   ];
-  // Expand sample restaurants
+  // 샘플 식당 데이터를 확장합니다.
   for(let i=0; i<20; i++){
     const base = sampleRestaurants[i % sampleRestaurants.length];
     sampleRestaurants.push(Object.assign({}, base, { name: base.name + ' ' + (i+1), id: 'sample-r-'+i }));
@@ -367,7 +281,7 @@
 
     const slotsByDate = dates.map(date => ({ date, items: [] }));
 
-    // create base timeline from activities (start/end times per date)
+    // 활동 시간(activity-time) 설정을 기반으로 기본 타임라인을 생성합니다.
     const activityMap = new Map(activities.map(act => [act.date, act]));
 
     const itineraryItems = [];
@@ -382,7 +296,7 @@
       const chunk = Math.floor(duration / 3);
       let cursor = start;
 
-      // assign attraction, restaurant, attraction pattern
+      // 관광지 -> 식당 -> 관광지 순서로 배정합니다.
       const dayItems = [];
       if(attrQueue.length){
         const attr = attrQueue.shift();
@@ -415,7 +329,7 @@
         cursor = Math.min(end, cursor + chunk);
       }
 
-      // add hotel at end if available
+      // 가능한 경우 마지막에 숙소를 추가합니다.
       if(hotels.length){
         const hotel = hotels[Math.min(hotels.length - 1, slotsByDate.indexOf(slot))] || hotels[0];
         dayItems.push({

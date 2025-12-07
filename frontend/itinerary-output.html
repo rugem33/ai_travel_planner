@@ -19,6 +19,7 @@
 </header>
 
 <main class="container page-wrap">
+  <!-- 사이드 네비게이션 -->
   <aside class="side-nav">
     <div class="brand">TRAIVEL</div>
     <a href="flights.html">항공</a>
@@ -30,6 +31,7 @@
     <a href="itinerary-output.html" aria-current="page">일정 출력</a>
   </aside>
 
+  <!-- 메인 섹션: 일정 출력 -->
   <section>
     <div class="header-row">
       <h1 class="h1">일정 출력</h1>
@@ -39,7 +41,7 @@
       </div>
     </div>
 
-    <!-- body의 생성된 일정만 표시/공유/내보내기 대상 -->
+    <!-- 생성된 일정만 표시/공유/내보내기 대상 -->
     <div class="list-center">
       <div class="table-card" id="exportTarget">
         <table class="plan" aria-label="여행 일정">
@@ -60,7 +62,7 @@
   </div>
 </footer>
 
-<!-- 등록 모달 -->
+<!-- 일정 등록 모달 -->
 <div class="modal-backdrop" id="regModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="regTitle">
     <h3 id="regTitle">일정 등록</h3>
@@ -80,6 +82,7 @@
   const headRow = document.getElementById('dateHeadRow');
   const body = document.getElementById('planBody');
 
+  // 컬럼 데이터 렌더링
   function renderColumns(columns){
     headRow.innerHTML = '';
     body.innerHTML = '';
@@ -117,6 +120,7 @@
     body.appendChild(tr);
   }
 
+  // 상태 객체로부터 렌더링 시도
   function renderFromState(){
     if(!window.Traivel) return false;
     const state = Traivel.getState();
@@ -140,6 +144,7 @@
     return false;
   }
 
+  // 로컬 스토리지 스냅샷으로부터 렌더링 시도
   function renderFromSnapshot(){
     const planHTML = localStorage.getItem('itineraryPlanHTML');
     if(!planHTML) return false;
@@ -155,6 +160,7 @@
     return false;
   }
 
+  // 초기화: 상태 -> 스냅샷 -> 생성 페이지 페치 순으로 시도
   (async function init(){
     if(renderFromState()) return;
     if(renderFromSnapshot()) return;

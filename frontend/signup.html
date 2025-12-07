@@ -16,7 +16,6 @@
     <a href="attractions.html">관광지</a>
     <a href="restaurants.html">식당</a>
     <a href="itinerary-create.html">일정 생성</a>
-    <a href="itinerary-edit.html">일정 편집</a>
     <a href="itinerary-output.html">일정 출력</a>
   </nav>
   <div class="auth">
@@ -26,6 +25,7 @@
 </header>
 <main class="container">
 
+<!-- 회원가입 폼 섹션 -->
 <section class="auth-card">
   <h1 class="h1">회원가입</h1>
   <form class="form-vertical" data-auth-form="signup">
@@ -38,6 +38,7 @@
     <label>PASSWORD 확인
       <input id="signup-password-confirm" name="passwordConfirm" type="password" placeholder="PASSWORD 확인" autocomplete="new-password" required />
     </label>
+    <!-- 비밀번호 일치 여부 피드백 -->
     <p class="form-feedback" id="signup-password-feedback" aria-live="polite"></p>
     <label>E-mail
       <input id="signup-email" name="email" type="email" placeholder="E-mail 입력" autocomplete="email" required />
@@ -45,6 +46,7 @@
     <label>닉네임
       <input id="signup-nickname" name="nickname" type="text" placeholder="닉네임 입력 (5~8자)" minlength="5" maxlength="8" required />
     </label>
+    <!-- 회원가입 처리 결과 피드백 -->
     <p class="form-feedback" id="signup-feedback" aria-live="polite"></p>
     <button class="btn primary" id="signup-submit" type="submit" disabled>회원가입 완료</button>
   </form>

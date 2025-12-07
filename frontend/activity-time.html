@@ -59,6 +59,7 @@
   </div>
 </footer>
 
+<!-- 다음 단계로 이동하는 플로팅 버튼 -->
 <a class="btn primary next-fab" id="activityNext" href="attractions.html">다음</a>
 
 <script>
@@ -73,6 +74,7 @@ window.addEventListener('DOMContentLoaded', function(){
   const nextBtn = document.getElementById('activityNext');
   const state = Traivel.getState();
 
+  // 여행 기간에 해당하는 날짜 목록을 생성합니다.
   const dates = Traivel.enumerateDates(state.search?.departDate, state.search?.returnDate);
   if(!dates.length){
     const today = new Date();
@@ -109,6 +111,7 @@ window.addEventListener('DOMContentLoaded', function(){
     tbody.appendChild(tr);
   });
 
+  // 시간 입력 필드의 증감 버튼 이벤트 처리
   tbody.addEventListener('click', (e)=>{
     const btn = e.target.closest('button'); if(!btn) return;
     const wrap = btn.closest('.time-input'); if(!wrap) return;

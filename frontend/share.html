@@ -21,6 +21,7 @@
 <main class="container">
   <section>
     <h1 class="h1 text-center mb-6" id="planTitle">공유된 일정</h1>
+    <!-- 공유된 일정 테이블 표시 영역 -->
     <div class="list-center">
       <div class="table-card">
         <table class="plan" aria-label="여행 일정">
@@ -48,6 +49,7 @@
     return;
   }
 
+  // 이동 수단별 한글 라벨 매핑
   const modeMap = {
       'walk': '도보',
       'walking': '도보',
@@ -69,6 +71,7 @@
   }
 
   try {
+    // 공유된 일정 데이터 조회
     const res = await fetch(`/api/itinerary/${id}`);
     if(!res.ok) throw new Error('일정을 불러올 수 없습니다.');
     const data = await res.json();
@@ -82,11 +85,12 @@
     alert(err.message);
   }
 
+  // 이동 항목 렌더링
   function renderTransport(info, isDotted = false){
       const el = document.createElement('div');
       el.className = 'transport';
       
-      // Style for vertical transport (down arrow)
+      // 수직 이동(아래 화살표) 스타일
       el.style.display = 'flex';
       el.style.flexDirection = 'column';
       el.style.alignItems = 'center';
@@ -102,7 +106,7 @@
           modeDisplay = info.name || modeDisplay;
       }
       
-      // Use description if available for detailed view
+      // 상세 설명이 있으면 사용
       if(info.description) {
           modeDisplay = info.description;
       }
@@ -122,6 +126,7 @@
       return el;
   }
 
+  // 컬럼 데이터 렌더링
   function renderColumns(columns){
     const headRow = document.getElementById('dateHeadRow');
     const body = document.getElementById('planBody');

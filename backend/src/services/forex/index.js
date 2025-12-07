@@ -1,13 +1,14 @@
 import axios from 'axios'
 import { getRedisClient } from '../../utils/redis.js'
 
-// Frankfurter.app: free ECB-based FX rates
-// Docs: https://www.frankfurter.app/docs/
-// Example: https://api.frankfurter.app/latest?from=USD&to=KRW
+// Frankfurter.app: 무료 ECB 기반 환율 API
+// 문서: https://www.frankfurter.app/docs/
+// 예시: https://api.frankfurter.app/latest?from=USD&to=KRW
 
 const CACHE_PREFIX = 'forex:rate'
-const DEFAULT_TTL = 30 * 60 // 30 minutes
+const DEFAULT_TTL = 30 * 60 // 30분
 
+// 환율 정보 조회 함수
 export async function getFxRate ({ from = 'USD', to = 'KRW' } = {}) {
   const base = String(from || '').toUpperCase()
   const target = String(to || '').toUpperCase()

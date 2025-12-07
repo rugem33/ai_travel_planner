@@ -152,7 +152,7 @@ label {
 	gap: 8px;
 	font-size: 14px
 }
-/* === Datepicker (custom calendar) === */
+/* === 데이트피커 (커스텀 달력) === */
 .datepicker {
 	position: absolute;
 	z-index: 20;
@@ -211,7 +211,7 @@ label {
 	cursor: pointer;
 	background: #0e1016
 }
-/* === Combobox (airport searchable dropdown) === */
+/* === 콤보박스 (공항 검색 드롭다운) === */
 .combo {
 	position: relative
 }
@@ -255,10 +255,10 @@ label {
 	font-size: 12px;
 	margin-left: 6px
 }
-/* === Table-head unification (2025-11-05 20: 16:10) === */
+/* === 테이블 헤더 통합 스타일 (2025-11-05) === */
 :root {
 	--table-max: 1100px;
-	/* match or exceed .table-card widths */
+	/* .table-card 너비와 일치하거나 초과하도록 설정 */
 	--table-gap: 12px;
 	--control-pad-v: 8px;
 	--control-pad-h: 10px;
@@ -270,11 +270,11 @@ label {
 	display: grid;
 	gap: var(--table-gap);
 }
-/* Default layout: toolbar on first row, additional control rows stack beneath */
+/* 기본 레이아웃: 툴바는 첫 번째 행에 위치하며, 추가 제어 행은 아래에 쌓임 */
 .table-head > .toolbar-grid {
 	display: grid;
 	grid-template-columns: 1fr auto;
-	/* search + button/select */
+	/* 검색 + 버튼/선택 */
 	gap: var(--table-gap);
 	align-items: center;
 }
@@ -300,7 +300,7 @@ label {
 	padding: var(--control-pad-v) 14px;
 	border-radius: 10px;
 }
-/* Common left/middle/right zones if present */
+/* 왼쪽/중간/오른쪽 영역 공통 스타일 */
 .table-head .filters-left,
 .table-head .filters-middle,
 .table-head .filters-right {
@@ -308,21 +308,21 @@ label {
 	gap: 10px;
 	align-items: center;
 }
-/* Page-specific refinements to better fit table widths already in use */
+/* 기존 테이블 너비에 맞춘 페이지별 스타일 조정 */
 .attractions-page .table-head,
 .restaurants-page .table-head,
 .flights-page .table-head,
 .hotels-page .table-head {
 	max-width: var(--table-max);
 }
-/* Keep everything responsive */
+/* 반응형 스타일 유지 */
 @media (max-width: 900px) {
 	.table-head {
 		padding: 0 8px;
 	}
 	.table-head > .toolbar-grid {
 		grid-template-columns: 1fr;
-		/* stack controls on mobile */
+		/* 모바일에서는 컨트롤을 세로로 쌓음 */
 	}
 	.table-head > .filters-sort {
 		gap: 8px;
@@ -330,18 +330,18 @@ label {
 	}
 
 }
-/* === Restaurants spacing tweak (2025-11-05 20: 30:54) === */
-/* Bring the checkbox group closer to the filter control */
+/* === 식당 페이지 간격 조정 (2025-11-05) === */
+/* 체크박스 그룹을 필터 컨트롤에 더 가깝게 배치 */
 .restaurants-page .filters-sort {
 	gap: 8px !important;
-	/* was 12px */
+	/* 기존 12px에서 변경 */
 }
 .restaurants-page .filters-left {
 	gap: 6px !important;
 }
 .restaurants-page .filters-middle {
 	margin-left: 6px !important;
-	/* nudge closer to filter */
+	/* 필터 쪽으로 조금 더 이동 */
 	gap: 6px !important;
 }
 .restaurants-page .filters-middle label {
@@ -355,14 +355,14 @@ label {
 	width: auto !important;
 	height: auto !important;
 }
-/* === Restaurants filter+checkbox proximity fix (2025-11-05 20: 33:12) === */
+/* === 식당 필터 및 체크박스 근접 수정 (2025-11-05) === */
 .restaurants-page .table-head > .filters-sort {
 	justify-content: flex-start !important;
-	/* no space-between */
+	/* space-between 제거 */
 	gap: 6px !important;
-	/* tight gap between groups */
+	/* 그룹 간 좁은 간격 */
 }
-/* Keep filter button and checkbox group snug */
+/* 필터 버튼과 체크박스 그룹을 밀착 유지 */
 .restaurants-page .filters-left,
 .restaurants-page .filters-middle {
 	display: inline-flex !important;
@@ -370,13 +370,13 @@ label {
 	margin: 0 !important;
 	align-items: center !important;
 }
-/* Push sort to the far right while leaving left/middle stuck together */
+/* 왼쪽/중간 영역은 붙여두고 정렬 옵션만 맨 오른쪽으로 밀기 */
 .restaurants-page .filters-right {
 	margin-left: auto !important;
 	display: inline-flex !important;
 	align-items: center !important;
 }
-/* Make sure labels don't introduce extra spacing */
+/* 라벨이 불필요한 여백을 만들지 않도록 설정 */
 .restaurants-page .filters-middle label {
 	margin: 0 !important;
 	padding: 0 !important;
@@ -384,7 +384,7 @@ label {
 	display: inline-flex !important;
 	align-items: center !important;
 }
-/* Scoped layout tweaks for MyPage only (styles.css는 변경 없음) */
+/* 마이페이지 전용 레이아웃 조정 */
 .btn-plain {
 	background: transparent;
 	border: none;
@@ -833,17 +833,12 @@ table.restaurants {
 	border-collapse: collapse
 }
 table.restaurants th, table.restaurants td {
-        padding: 10px;
-        border-bottom: 1px solid var(--border);
-        text-align: left
-}
-.pagination-controls {
-        text-align: center;
-        padding: 20px;
-        border-top: 1px solid var(--border)
+	padding: 10px;
+	border-bottom: 1px solid var(--border);
+	text-align: left
 }
 table.restaurants th {
-        font-weight: 600
+	font-weight: 600
 }
 .page-next-cta {
 	position: fixed;
@@ -1212,59 +1207,5 @@ table.plan th {
 }
 .itinerary-list .btn {
     margin: 0 2px;
-}
-
-
-/* Dotted arrow style for transport items in the plan table */
-table.plan .transport {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 12px 0;
-    border: none;
-    background: transparent;
-    position: relative;
-    color: var(--muted);
-    font-size: 11px;
-    gap: 2px;
-    margin: 0;
-    opacity: 1;
-}
-
-/* The line */
-table.plan .transport::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    border-left: 2px dotted var(--muted);
-    transform: translateX(-50%);
-    z-index: 0;
-}
-
-/* The arrow head */
-table.plan .transport::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-top: 6px solid var(--muted);
-}
-
-/* Wrapper for content to sit on top of line */
-table.plan .transport .mode, 
-table.plan .transport .time {
-    background: #0b0d13; /* Match slot background */
-    z-index: 1;
-    padding: 2px 8px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    margin: 2px 0;
-    position: relative;
 }
 

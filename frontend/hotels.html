@@ -20,7 +20,7 @@
     </header>
 
     <main class="container hotels-wrap">
-      <!-- 좌측 붙박이 세로 네비 (마이페이지 제외) -->
+      <!-- 좌측 사이드바 네비게이션 (마이페이지 제외) -->
       <aside class="side-nav">
         <div class="brand">TRAIVEL</div>
         <a href="flights.html">항공</a>
@@ -32,10 +32,10 @@
         <a href="itinerary-output.html">일정 출력</a>
       </aside>
 
-      <!-- 우측 본문 -->
+      <!-- 우측 메인 콘텐츠 영역 -->
       <section>
         <h1 class="h1">숙소 검색</h1>
-        <!-- 검색(좌측) + 검색 버튼(중간) + 정렬(우측) -->
+        <!-- 검색 툴바: 검색어 입력, 검색 버튼, 정렬 옵션 -->
         <div class="table-head">
           <form class="toolbar-grid" id="searchForm" onsubmit="return false;" role="search">
             <input id="q" placeholder="숙소명, 지역, 키워드 검색" type="search" />
@@ -67,13 +67,13 @@
               </thead>
               <tbody id="hotelRows"></tbody>
             </table>
-            <div class="pagination-controls">
-              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 목록</button>
+            <div class="pagination-controls" style="text-align: center; padding: 20px; border-top: 1px solid var(--border);">
+              <button id="btnLoadNext" class="btn secondary hidden" type="button">다음 20개 보기</button>
             </div>
           </div>
           <p class="muted mt-2 hidden" id="hotelStatus"></p>
 
-          <!-- 우측: 선택한 숙소 리스트 -->
+          <!-- 우측 사이드바: 선택한 숙소 목록 표시 -->
           <aside class="detail-card" id="hotelDetail">
             <div class="detail-inner">
               <h2 class="h2">선택한 숙소</h2>
@@ -92,7 +92,7 @@
       </div>
     </footer>
 
-    <!-- 우측 하단 다음 버튼 -->
+    <!-- 다음 단계로 이동하는 플로팅 버튼 -->
     <a class="btn primary next-fab" id="hotelNext" href="activity-time.html">다음</a>
 
     <script>
@@ -156,6 +156,7 @@
           }
         }
 
+        // 도착 공항의 위도/경도 정보를 확보합니다.
         async function ensureArrivalCoords(){
           if(typeof arrivalLat === 'number' && typeof arrivalLng === 'number') return;
           const code = String(savedSearch.arrivalAirport || '').trim();
@@ -189,6 +190,7 @@
           await coordsPromise;
         }
 
+        // API를 통해 호텔 목록을 가져옵니다.
         async function getBaseList(options = {}){
           const keyword = (options.keyword || '').trim();
           const sort = options.sort || '';
@@ -254,6 +256,7 @@
           }
         }
 
+        // 필요 시 호텔 목록을 로드하거나 캐시된 목록을 반환합니다.
         async function loadHotelsIfNeeded(force = false, options = {}){
           const signature = JSON.stringify({ keyword: (options.keyword || '').trim(), sort: options.sort || '' });
           if(force || signature !== lastFetchSignature){
@@ -401,7 +404,7 @@
 
           if(end < currentRenderList.length){
             btnLoadNext.classList.remove('hidden');
-            btnLoadNext.textContent = '다음 목록';
+            btnLoadNext.textContent = `다음 ${itemsPerPage}개 보기`;
           } else {
             btnLoadNext.classList.add('hidden');
           }
@@ -544,7 +547,7 @@
         btnLoadNext.addEventListener('click', ()=>{
           currentPage++;
           renderPage();
-          // Scroll to top of table
+          // 테이블 상단으로 스크롤 이동
           const table = document.querySelector('.table-card');
           if(table) table.scrollIntoView({ behavior: 'smooth' });
         });
