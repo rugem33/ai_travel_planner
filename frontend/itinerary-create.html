@@ -82,7 +82,7 @@
                             </table>
                     </div>
                     <div class="map-card">
-                        <iframe id="routeMap" loading="lazy" allowfullscreen></iframe>
+                        <div id="routeMap"></div>
                     </div>
                 </div>
                 <p class="muted mt-2">
@@ -99,6 +99,22 @@
         </footer>
         <!-- 다음 단계 버튼 -->
         <a class="btn primary next-fab" id="itineraryNext" href="itinerary-output.html">다음</a>
+        
+        <!-- Google Maps JS API -->
+        <script>
+            // 전역 콜백 함수 정의
+            window.initMap = function() {
+                console.log('Google Maps API loaded');
+                window.isMapLoaded = true;
+                // 이미 데이터가 로드되어 있다면 맵 초기화 시도
+                if(window.pendingMapUpdate) {
+                    window.pendingMapUpdate();
+                    window.pendingMapUpdate = null;
+                }
+            };
+        </script>
+        <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap&libraries=places"></script>
+
         <script>
         window.addEventListener('DOMContentLoaded', function(){
         if(!window.Traivel){
@@ -111,11 +127,29 @@
         const createBtn = document.getElementById('btnCreate');
         const nextBtn = document.getElementById('itineraryNext');
         const statusBox = document.getElementById('itineraryStatus');
-        const routeMap = document.getElementById('routeMap');
+        const routeMapContainer = document.getElementById('routeMap');
 
         const state = Traivel.getState();
         let lastPayload = null;
         let currentColumns = [];
+        
+        // Google Maps 관련 변수
+        let map = null;
+        let directionsService = null;
+        let directionsRenderers = []; // 일자별 렌더러 배열
+        let mapMarkers = []; // 마커 배열
+        let mapPolylines = []; // 폴리라인 배열 (필요 시)
+        
+        // 일자별 경로 색상 (최대 7일 + 알파)
+        const routeColors = [
+            '#FF0000', // 1일차: 빨강
+            '#0000FF', // 2일차: 파랑
+            '#008000', // 3일차: 초록
+            '#FFA500', // 4일차: 주황
+            '#800080', // 5일차: 보라
+            '#00FFFF', // 6일차: 청록
+            '#FF00FF'  // 7일차: 자홍
+        ];
 
         // 카테고리별 한글 라벨 매핑
         const categoryMap = {
@@ -353,70 +387,195 @@
 
         function updateRouteMap(cols){
             const mapCard = document.querySelector('.map-card');
-            // API Key는 .env에서 가져와야 하지만 프론트엔드에 노출되지 않을 수 있음
-            // 임시로 하드코딩하거나 서버에서 주입받아야 함. 
-            const apiKey = 'YOUR_GOOGLE_MAPS_API_KEY'; 
             
-            let waypoints = [];
-            if(cols && Array.isArray(cols)){
-                cols.forEach(col => {
-                    if(Array.isArray(col.items)){
-                        col.items.forEach(item => {
-                            if(item.type !== 'transport' && item.name){
-                                // 이름과 지역 정보를 조합하여 정확도 향상
-                                const query = item.area ? `${item.name}, ${item.area}` : item.name;
-                                waypoints.push(query);
-                            }
+            // 맵 API가 로드되지 않았으면 대기
+            if(!window.isMapLoaded || !window.google) {
+                window.pendingMapUpdate = () => updateRouteMap(cols);
+                return;
+            }
+
+            if(mapCard) mapCard.style.display = 'block';
+
+            // 맵 초기화 (최초 1회)
+            if(!map) {
+                map = new google.maps.Map(routeMapContainer, {
+                    zoom: 10,
+                    center: { lat: 37.5665, lng: 126.9780 }, // 서울 시청 기본값
+                    mapTypeControl: false,
+                    streetViewControl: false
+                });
+                directionsService = new google.maps.DirectionsService();
+            }
+
+            // 기존 렌더러 및 마커 제거
+            directionsRenderers.forEach(renderer => renderer.setMap(null));
+            directionsRenderers = [];
+            mapMarkers.forEach(marker => marker.setMap(null));
+            mapMarkers = [];
+
+            if(!cols || !cols.length) {
+                // 초기 위치 설정 (도착 공항 등)
+                const dest = state.search?.arrivalAirport || state.search?.arrivalCity || 'Incheon International Airport';
+                const geocoder = new google.maps.Geocoder();
+                geocoder.geocode({ 'address': dest }, function(results, status) {
+                    if (status === 'OK') {
+                        map.setCenter(results[0].geometry.location);
+                        new google.maps.Marker({
+                            map: map,
+                            position: results[0].geometry.location
                         });
                     }
                 });
+                return;
             }
 
-            let url = '';
+            const bounds = new google.maps.LatLngBounds();
+            const useCar = state.search?.useCar;
+            const travelMode = useCar ? google.maps.TravelMode.DRIVING : google.maps.TravelMode.TRANSIT;
 
-            if(waypoints.length >= 2){
-                // Google Maps Embed API - Directions Mode
-                const origin = waypoints[0];
-                const destination = waypoints[waypoints.length - 1];
-                const intermediates = waypoints.slice(1, -1);
+            // 각 일자별로 경로 요청 및 렌더링
+            cols.forEach((col, index) => {
+                const dayColor = routeColors[index % routeColors.length];
+                const waypoints = [];
                 
-                let waypointStr = '';
-                if(intermediates.length > 0){
-                    const limit = 10;
-                    const step = Math.max(1, Math.ceil(intermediates.length / limit));
-                    const selected = intermediates.filter((_, i) => i % step === 0).slice(0, limit);
-                    waypointStr = selected.map(w => encodeURIComponent(w)).join('|');
+                // 해당 일자의 장소 추출
+                if(Array.isArray(col.items)){
+                    col.items.forEach(item => {
+                        if(item.type !== 'transport' && item.name){
+                            const query = item.area ? `${item.name}, ${item.area}` : item.name;
+                            waypoints.push({
+                                location: query,
+                                stopover: true,
+                                itemData: item // 마커 매핑용 데이터
+                            });
+                        }
+                    });
                 }
 
-                const useCar = state.search?.useCar;
-                const mode = useCar ? 'driving' : 'transit';
+                if(waypoints.length < 2) {
+                    // 장소가 1개인 경우 마커만 표시
+                    if(waypoints.length === 1) {
+                        const geocoder = new google.maps.Geocoder();
+                        geocoder.geocode({ 'address': waypoints[0].location }, function(results, status) {
+                            if (status === 'OK') {
+                                const pos = results[0].geometry.location;
+                                const marker = new google.maps.Marker({
+                                    map: map,
+                                    position: pos,
+                                    title: waypoints[0].itemData.name,
+                                    label: {
+                                        text: String(index + 1), // 일자 표시
+                                        color: "white"
+                                    },
+                                    icon: {
+                                        path: google.maps.SymbolPath.CIRCLE,
+                                        scale: 10,
+                                        fillColor: dayColor,
+                                        fillOpacity: 1,
+                                        strokeWeight: 2,
+                                        strokeColor: 'white',
+                                    }
+                                });
+                                marker.itemData = waypoints[0].itemData; // 참조 저장
+                                mapMarkers.push(marker);
+                                bounds.extend(pos);
+                                map.fitBounds(bounds);
+                            }
+                        });
+                    }
+                    return;
+                }
 
-                url = `https://www.google.com/maps/embed/v1/directions?key=${apiKey}&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&mode=${mode}`;
-                if(waypointStr){
-                    url += `&waypoints=${waypointStr}`;
-                }
-            } else if(waypoints.length === 1){
-                // 장소가 1개인 경우 해당 장소 표시
-                url = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(waypoints[0])}`;
-            } else {
-                // 장소가 없는 경우 (초기 상태), 도착 공항 또는 도시를 중심으로 표시
-                // state.search.arrivalAirport (예: ICN) 또는 arrivalCity 사용
-                // 값이 없으면 기본값으로 'Incheon International Airport' 사용
-                const dest = state.search?.arrivalAirport || state.search?.arrivalCity || 'Incheon International Airport';
-                if(dest){
-                    url = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(dest)}`;
-                }
-            }
+                // Directions API 요청
+                const origin = waypoints[0].location;
+                const destination = waypoints[waypoints.length - 1].location;
+                const intermediates = waypoints.slice(1, -1).map(w => ({ location: w.location, stopover: true }));
+
+                const request = {
+                    origin: origin,
+                    destination: destination,
+                    waypoints: intermediates,
+                    travelMode: travelMode
+                };
+
+                directionsService.route(request, function(result, status) {
+                    if (status === 'OK') {
+                        const renderer = new google.maps.DirectionsRenderer({
+                            map: map,
+                            directions: result,
+                            suppressMarkers: true, // 기본 마커 숨김 (커스텀 마커 사용)
+                            polylineOptions: {
+                                strokeColor: dayColor,
+                                strokeWeight: 5,
+                                strokeOpacity: 0.7
+                            }
+                        });
+                        directionsRenderers.push(renderer);
+                        
+                        // 경로의 모든 지점을 bounds에 추가
+                        const route = result.routes[0];
+                        route.legs.forEach((leg, legIndex) => {
+                            // 각 leg의 시작점 마커 (첫 번째 leg의 시작점은 전체 시작점)
+                            const startMarker = new google.maps.Marker({
+                                position: leg.start_location,
+                                map: map,
+                                title: waypoints[legIndex].itemData.name,
+                                icon: {
+                                    path: google.maps.SymbolPath.CIRCLE,
+                                    scale: 6,
+                                    fillColor: dayColor,
+                                    fillOpacity: 1,
+                                    strokeWeight: 2,
+                                    strokeColor: 'white'
+                                }
+                            });
+                            startMarker.itemData = waypoints[legIndex].itemData;
+                            mapMarkers.push(startMarker);
+                            bounds.extend(leg.start_location);
+
+                            // 마지막 leg의 끝점 마커 (전체 도착점)
+                            if (legIndex === route.legs.length - 1) {
+                                const endMarker = new google.maps.Marker({
+                                    position: leg.end_location,
+                                    map: map,
+                                    title: waypoints[legIndex + 1].itemData.name,
+                                    icon: {
+                                        path: google.maps.SymbolPath.CIRCLE,
+                                        scale: 6,
+                                        fillColor: dayColor,
+                                        fillOpacity: 1,
+                                        strokeWeight: 2,
+                                        strokeColor: 'white'
+                                    }
+                                });
+                                endMarker.itemData = waypoints[legIndex + 1].itemData;
+                                mapMarkers.push(endMarker);
+                                bounds.extend(leg.end_location);
+                            }
+                        });
+                        
+                        // 모든 경로가 렌더링된 후 맵 범위 조정 (마지막에 한 번만 수행하면 좋지만 비동기라 여기서 계속 확장)
+                        map.fitBounds(bounds);
+                    } else {
+                        console.warn('Directions request failed due to ' + status);
+                    }
+                });
+            });
+        }
+
+        function highlightMapItem(itemData, isHover) {
+            if(!map || !mapMarkers.length) return;
             
-            if(url){
-                if(mapCard) mapCard.style.display = 'block';
-                // iframe src가 변경될 때만 업데이트하여 깜빡임 방지
-                if(routeMap.src !== url){
-                    routeMap.src = url;
+            // 마커 찾기
+            const marker = mapMarkers.find(m => m.itemData && m.itemData.name === itemData.name);
+            if(marker) {
+                if(isHover) {
+                    marker.setAnimation(google.maps.Animation.BOUNCE);
+                    // 맵 중심 이동 (선택 사항, 너무 자주 움직이면 어지러울 수 있음)
+                    // map.panTo(marker.getPosition()); 
+                } else {
+                    marker.setAnimation(null);
                 }
-            } else {
-                // URL 생성 실패 시 숨김 (거의 발생하지 않음)
-                if(mapCard) mapCard.style.display = 'none';
             }
         }
 
@@ -431,6 +590,18 @@
                 el.dataset.time = item.time;
                 el.dataset.description = item.description || '';
                 el.dataset.area = item.area || '';
+                
+                // 호버 이벤트 추가
+                let hoverTimer = null;
+                el.addEventListener('mouseenter', () => {
+                    hoverTimer = setTimeout(() => {
+                        highlightMapItem(item, true);
+                    }, 500);
+                });
+                el.addEventListener('mouseleave', () => {
+                    if(hoverTimer) clearTimeout(hoverTimer);
+                    highlightMapItem(item, false);
+                });
                 
                 // 수직 카드 스타일 설정
                 el.style.width = '100%';
@@ -465,6 +636,10 @@
                 el.dataset.mode = info.mode;
                 el.dataset.minutes = info.minutes;
                 
+                // 호버 이벤트 추가 (이동 수단은 경로 하이라이트가 복잡하므로 일단 마커 하이라이트와 유사하게 처리하거나 생략)
+                // 여기서는 간단히 이전/다음 장소를 알 수 없으므로 생략하거나, 
+                // 추후 구현: renderTransport 호출 시 prevItem, nextItem 정보를 넘겨받아 처리 가능
+                
                 // 수직 이동(아래 화살표) 스타일
                 el.style.display = 'flex';
                 el.style.flexDirection = 'column';
@@ -473,7 +648,8 @@
                 el.style.padding = '0';
                 el.style.background = 'transparent';
                 el.style.border = 'none';
-                el.style.pointerEvents = 'none'; // 상호작용 비활성화
+                el.style.pointerEvents = 'none'; // 상호작용 비활성화 (호버 이벤트를 받으려면 auto로 변경 필요)
+                el.style.pointerEvents = 'auto'; 
                 
                 const minutesDisplay = (info.minutes !== undefined && info.minutes !== null) ? `${info.minutes}분` : '';
                 
