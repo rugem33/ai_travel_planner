@@ -179,7 +179,8 @@ Get-Content .\backups\postgres_backup.sql | docker exec -i web_tp-postgres-1 psq
 docker stop web_tp-redis-1
 
 # 덤프 파일 복사 (새 PC의 컨테이너 이름 확인 필요)
-docker cp .\backups\redis_dump.rdb web_tp-redis-1:/data/dump.# Redis 컨테이너 중지
+docker cp .\backups\redis_dump.rdb web_tp-redis-1:/data/dump.
+# Redis 컨테이너 중지
 docker stop web_tp-redis-1
 
 # 덤프 파일 복사 (새 PC의 컨테이너 이름 확인 필요)

@@ -384,6 +384,11 @@
                                 <td>${item.categoryLabel || prettifyCategory(item.category)}</td>
                                 <td class="text-right">★ ${Number(item.rating || 0).toFixed(1)}</td>
                                 <td><button class="btn primary select-rest" type="button">선택</button></td>`;
+                        
+                        // 지도 툴팁 연결
+                        const areaTd = tr.querySelector('.area-cell');
+                        if(areaTd) Traivel.attachMapTooltip(areaTd, item.area || item.name);
+
                         tbody.appendChild(tr);
                 });
         }

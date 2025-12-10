@@ -396,8 +396,142 @@
     },
     fetchAirports: fetchAirportsFromAPI,
     getAirports,
-    setAirports
+    setAirports,
+    attachMapTooltip
   };
+
+  // --- Map Tooltip Logic ---
+  let tooltipEl = null;
+  let tooltipTimer = null;
+
+  function initMapTooltip(){
+    if(tooltipEl) return;
+    tooltipEl = document.createElement('div');
+    tooltipEl.className = 'map-preview-tooltip';
+    document.body.appendChild(tooltipEl);
+  }
+
+  function showTooltip(query, x, y){
+    if(!tooltipEl) initMapTooltip();
+    // Use Google Maps Embed API (legacy mode or with key if available, but here we try simple embed)
+    // Note: Without a key, this might be restricted. Using 'output=embed' is a common workaround for simple display.
+    const url = `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+    tooltipEl.innerHTML = `<iframe src="${url}" loading="lazy"></iframe>`;
+    
+    // Position logic
+    const winW = window.innerWidth;
+    const winH = window.innerHeight;
+    const tipW = 320;
+    const tipH = 240;
+    
+    let left = x + 20;
+    let top = y + 20;
+
+    if(left + tipW > winW) left = x - tipW - 20;
+    if(top + tipH > winH) top = y - tipH - 20;
+
+    tooltipEl.style.left = `${left}px`;
+    tooltipEl.style.top = `${top}px`;
+    tooltipEl.style.display = 'block';
+  }
+
+  function hideTooltip(){
+    if(tooltipEl){
+      tooltipEl.style.display = 'none';
+      tooltipEl.innerHTML = ''; // Clear iframe to stop loading
+    }
+  }
+
+  function attachMapTooltip(element, addressQuery){
+    if(!element || !addressQuery) return;
+    
+    element.addEventListener('mouseenter', (e) => {
+      if(tooltipTimer) clearTimeout(tooltipTimer);
+      const x = e.clientX;
+      const y = e.clientY;
+      tooltipTimer = setTimeout(() => {
+        showTooltip(addressQuery, x, y);
+      }, 1000); // 1 second delay
+    });
+
+    element.addEventListener('mousemove', (e) => {
+        // Optional: Update position if needed, but fixed position on trigger is usually fine for tooltips
+        // If we want it to follow mouse, we need to update style here.
+        // For now, let's keep it simple: position where it was triggered or update if not yet shown?
+        // If timer is running, update the target coordinates?
+        // Let's just capture coordinates at trigger time (mouseenter) or update them?
+        // Better: update coordinates on mousemove so when timer fires it appears at current mouse pos.
+        element._lastX = e.clientX;
+        element._lastY = e.clientY;
+    });
+
+    element.addEventListener('mouseleave', () => {
+      if(tooltipTimer) clearTimeout(tooltipTimer);
+      hideTooltip();
+    });
+
+    element.addEventListener('click', (e) => {
+        // Prevent click if it was just a selection click? No, user wants click to open map.
+        // But if the cell contains other interactive elements, be careful.
+        // Assuming the cell text is the target.
+        window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressQuery)}`, '_blank');
+    });
+    
+    // Patch for mousemove coordinate update
+    const originalEnter = element.onmouseenter; // Just in case
+    element.addEventListener('mouseenter', (e) => {
+        element._lastX = e.clientX;
+        element._lastY = e.clientY;
+    });
+    
+    // Override the timer to use latest coordinates
+    element.removeEventListener('mouseenter', arguments.callee); // Hard to remove anonymous, so I'll just redefine logic above.
+    // Actually, let's rewrite the event logic cleanly.
+  }
+  
+  // Re-implement attachMapTooltip cleanly
+  function attachMapTooltip(element, addressQuery){
+      if(!element || !addressQuery) return;
+      
+      element.addEventListener('mousemove', (e) => {
+          element._mouseX = e.clientX;
+          element._mouseY = e.clientY;
+      });
+
+      element.addEventListener('mouseenter', () => {
+          if(tooltipTimer) clearTimeout(tooltipTimer);
+          tooltipTimer = setTimeout(() => {
+              if(document.body.contains(element)){ // Check if element still exists
+                  showTooltip(addressQuery, element._mouseX, element._mouseY);
+              }
+          }, 1000);
+      });
+
+      element.addEventListener('mouseleave', () => {
+          if(tooltipTimer) clearTimeout(tooltipTimer);
+          hideTooltip();
+      });
+
+      element.addEventListener('click', (e) => {
+          // If user clicked a button inside, ignore.
+          if(e.target.tagName === 'BUTTON') return;
+          window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressQuery)}`, '_blank');
+      });
+      
+      // Add visual cue
+      element.style.cursor = 'pointer';
+      element.title = '클릭하여 지도 보기 (1초 이상 호버 시 미리보기)';
+  }
 
   global.Traivel = api;
 })(window);
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(registration => {
+      console.log('ServiceWorker registration successful with scope: ', registration.scope);
+    }, err => {
+      console.log('ServiceWorker registration failed: ', err);
+    });
+  });
+}

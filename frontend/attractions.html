@@ -391,10 +391,15 @@
 
                         tr.innerHTML = `
                                 <td><div class="td-flex">${imgTag}<span>${item.name}</span></div></td>
-                                <td>${item.area}</td>
+                                <td class="col-attr-area">${item.area}</td>
                                 <td>${item.category}</td>
                                 <td class="text-right">${item.popular}</td>
                                 <td><button class="btn primary select-attr" type="button">선택</button></td>`;
+                        
+                        // 지도 툴팁 연결
+                        const areaTd = tr.querySelector('.col-attr-area');
+                        if(areaTd) Traivel.attachMapTooltip(areaTd, item.area || item.name);
+
                         tbody.appendChild(tr);
                 });
         }

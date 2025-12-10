@@ -357,6 +357,8 @@
             // 툴팁용 데이터 속성
             if(fullAddress){
               areaTd.setAttribute('data-tooltip', fullAddress);
+              // 지도 툴팁 및 클릭 이벤트 연결
+              Traivel.attachMapTooltip(areaTd, fullAddress);
             }
 
             // 말줄임 처리를 위한 내부 div

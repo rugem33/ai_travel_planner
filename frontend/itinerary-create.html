@@ -70,17 +70,20 @@
                 </div>
                 <!-- 상태 메시지 표시 영역 -->
                 <div class="notice" id="itineraryStatus" role="status" aria-live="polite"></div>
-                <div class="list-center">
-                <div class="table-card">
-                        <table aria-label="여행 일정" class="plan">
-                        <thead>
-                                <tr id="dateHeadRow">
-                                </tr>
-                        </thead>
-                        <tbody id="planBody">
-                        </tbody>
-                        </table>
-                </div>
+                <div class="itinerary-grid">
+                    <div class="table-card">
+                            <table aria-label="여행 일정" class="plan">
+                            <thead>
+                                    <tr id="dateHeadRow">
+                                    </tr>
+                            </thead>
+                            <tbody id="planBody">
+                            </tbody>
+                            </table>
+                    </div>
+                    <div class="map-card">
+                        <iframe id="routeMap" loading="lazy" allowfullscreen></iframe>
+                    </div>
                 </div>
                 <p class="muted mt-2">
                 ※ 드래그&드롭으로 위치를 바꾸면 해당 순서가 고정되며, 생성 버튼 클릭 시 고정된 순서를 유지한 채 시간과 이동 경로를 재계산합니다.
@@ -108,6 +111,7 @@
         const createBtn = document.getElementById('btnCreate');
         const nextBtn = document.getElementById('itineraryNext');
         const statusBox = document.getElementById('itineraryStatus');
+        const routeMap = document.getElementById('routeMap');
 
         const state = Traivel.getState();
         let lastPayload = null;
@@ -175,6 +179,7 @@
                         render(stored);
                         setStatus('이전에 생성한 일정을 불러왔습니다.', 'info');
                 } else {
+                        updateRouteMap([]); // 초기 위치 표시 (도착 공항 등)
                         await generateItinerary();
                 }
         }
@@ -280,6 +285,9 @@
                 headRow.innerHTML = '';
                 body.innerHTML = '';
 
+                // 지도 업데이트
+                updateRouteMap(currentColumns);
+
                 // 1. 헤더 행: 각 날짜별 TH 생성
                 currentColumns.forEach(col => {
                         const th = document.createElement('th');
@@ -341,6 +349,75 @@
                 });
                 
                 body.appendChild(tr);
+        }
+
+        function updateRouteMap(cols){
+            const mapCard = document.querySelector('.map-card');
+            // API Key는 .env에서 가져와야 하지만 프론트엔드에 노출되지 않을 수 있음
+            // 임시로 하드코딩하거나 서버에서 주입받아야 함. 
+            const apiKey = 'YOUR_GOOGLE_MAPS_API_KEY'; 
+            
+            let waypoints = [];
+            if(cols && Array.isArray(cols)){
+                cols.forEach(col => {
+                    if(Array.isArray(col.items)){
+                        col.items.forEach(item => {
+                            if(item.type !== 'transport' && item.name){
+                                // 이름과 지역 정보를 조합하여 정확도 향상
+                                const query = item.area ? `${item.name}, ${item.area}` : item.name;
+                                waypoints.push(query);
+                            }
+                        });
+                    }
+                });
+            }
+
+            let url = '';
+
+            if(waypoints.length >= 2){
+                // Google Maps Embed API - Directions Mode
+                const origin = waypoints[0];
+                const destination = waypoints[waypoints.length - 1];
+                const intermediates = waypoints.slice(1, -1);
+                
+                let waypointStr = '';
+                if(intermediates.length > 0){
+                    const limit = 10;
+                    const step = Math.max(1, Math.ceil(intermediates.length / limit));
+                    const selected = intermediates.filter((_, i) => i % step === 0).slice(0, limit);
+                    waypointStr = selected.map(w => encodeURIComponent(w)).join('|');
+                }
+
+                const useCar = state.search?.useCar;
+                const mode = useCar ? 'driving' : 'transit';
+
+                url = `https://www.google.com/maps/embed/v1/directions?key=${apiKey}&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&mode=${mode}`;
+                if(waypointStr){
+                    url += `&waypoints=${waypointStr}`;
+                }
+            } else if(waypoints.length === 1){
+                // 장소가 1개인 경우 해당 장소 표시
+                url = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(waypoints[0])}`;
+            } else {
+                // 장소가 없는 경우 (초기 상태), 도착 공항 또는 도시를 중심으로 표시
+                // state.search.arrivalAirport (예: ICN) 또는 arrivalCity 사용
+                // 값이 없으면 기본값으로 'Incheon International Airport' 사용
+                const dest = state.search?.arrivalAirport || state.search?.arrivalCity || 'Incheon International Airport';
+                if(dest){
+                    url = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(dest)}`;
+                }
+            }
+            
+            if(url){
+                if(mapCard) mapCard.style.display = 'block';
+                // iframe src가 변경될 때만 업데이트하여 깜빡임 방지
+                if(routeMap.src !== url){
+                    routeMap.src = url;
+                }
+            } else {
+                // URL 생성 실패 시 숨김 (거의 발생하지 않음)
+                if(mapCard) mapCard.style.display = 'none';
+            }
         }
 
         function renderItem(item){
