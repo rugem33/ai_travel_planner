@@ -258,6 +258,8 @@
                 return {
                         id: result.id || result.place_id || result.name || '',
                         name: result.name || '이름 미상',
+                        lat: result.latitude || null,
+                        lng: result.longitude || null,
                         area: result.area || result.vicinity || result.city || targetCity || '',
                         category: rawCategory,
                         categoryLabel,

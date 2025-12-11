@@ -297,6 +297,8 @@
               list.push({
                 id: it.hotelId || it.raw?.hotel?.hotelId || '',
                 name: it.name || '이름 미상',
+                lat: it.latitude || it.raw?.hotel?.latitude || null,
+                lng: it.longitude || it.raw?.hotel?.longitude || null,
                 imageUrl: it.imageUrl || it.image || null,
                 area: it.city || targetCity || '',
                 city: it.city || targetCity || '',

@@ -344,6 +344,8 @@
                         const mapped = results.map(r => ({
                                 id: r.id || '',
                                 name: r.name || '이름 미상',
+                                lat: r.latitude || null,
+                                lng: r.longitude || null,
                                 area: r.area || targetCity || '',
                                 category: r.category || '관광지',
                                 popular: typeof r.popular === 'number' ? r.popular : 0,

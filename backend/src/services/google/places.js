@@ -130,6 +130,8 @@ function mapPlaceToRestaurant (place) {
     category,
     types,
     rating: typeof place?.rating === 'number' ? place.rating : null,
+    latitude: typeof place?.geometry?.location?.lat === 'number' ? place.geometry.location.lat : null,
+    longitude: typeof place?.geometry?.location?.lng === 'number' ? place.geometry.location.lng : null,
     late: deriveLateNight(),
     smoking: deriveSmoking(),
     openingHours: Array.isArray(place?.opening_hours?.weekday_text) ? place.opening_hours.weekday_text : null,

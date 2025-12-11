@@ -301,26 +301,35 @@ export async function buildItinerary (payload = {}) {
   const envModel = typeof process.env.GOOGLE_AI_MODEL === 'string' ? process.env.GOOGLE_AI_MODEL.trim() : ''
   const resolvedModel = envModel || DEFAULT_GOOGLE_MODEL
 
-  // 1. 이미지 맵 생성 (ID/이름 -> 이미지 URL)
-  // AI는 텍스트만 반환하므로, 나중에 이미지를 다시 연결하기 위해 매핑을 미리 생성
-  const imageMap = new Map()
+  // 1. 아이템 데이터 맵 생성 (ID/이름 -> { image, lat, lng, area })
+  // AI는 텍스트만 반환하므로, 나중에 이미지와 좌표를 다시 연결하기 위해 매핑을 미리 생성
+  const itemDataMap = new Map()
   const addToMap = (items) => {
     ensureArray(items).forEach(item => {
-      const img = item.image || item.imageUrl
-      if (img) {
-        if (item.id) imageMap.set(String(item.id), img)
-        if (item.hotelId) imageMap.set(String(item.hotelId), img)
+      const data = {
+        image: item.image || item.imageUrl,
+        lat: item.lat || item.latitude,
+        lng: item.lng || item.longitude,
+        area: item.area || item.city
+      }
+
+      // 유효한 데이터가 하나라도 있으면 저장
+      if (data.image || (data.lat && data.lng)) {
+        if (item.id) itemDataMap.set(String(item.id), data)
+        if (item.hotelId) itemDataMap.set(String(item.hotelId), data)
 
         const name = (item.name || '').trim()
         if (name) {
-          imageMap.set(name, img)
-          imageMap.set(name.toLowerCase().replace(/\s+/g, ''), img)
+          if (!itemDataMap.has(name)) itemDataMap.set(name, data)
+          const normalized = name.toLowerCase().replace(/\s+/g, '')
+          if (!itemDataMap.has(normalized)) itemDataMap.set(normalized, data)
         }
 
         if (item.place) {
           const place = (item.place || '').trim()
-          imageMap.set(place, img)
-          imageMap.set(place.toLowerCase().replace(/\s+/g, ''), img)
+          if (!itemDataMap.has(place)) itemDataMap.set(place, data)
+          const normalized = place.toLowerCase().replace(/\s+/g, '')
+          if (!itemDataMap.has(normalized)) itemDataMap.set(normalized, data)
         }
       }
     })
@@ -387,52 +396,57 @@ export async function buildItinerary (payload = {}) {
       columns = buildFallbackColumns({ startDate, endDate, currentItems })
     }
 
-    // 2. 이미지 복원 및 연속된 이동 항목 병합
+    // 2. 이미지 및 좌표 복원, 연속된 이동 항목 병합
     await Promise.all(columns.map(async (col) => {
       if (Array.isArray(col.items)) {
-        // 2-1. 이미지 복원
+        // 2-1. 데이터 복원
         await Promise.all(col.items.map(async (item) => {
-          if (!item.image) {
-            // ID 매칭 시도
-            if (item.id && imageMap.has(String(item.id))) {
-              item.image = imageMap.get(String(item.id))
-              return
-            }
+          let data = null
 
+          // ID 매칭 시도
+          if (item.id && itemDataMap.has(String(item.id))) {
+            data = itemDataMap.get(String(item.id))
+          } else {
             // 이름 매칭 시도
             const name = (item.name || '').trim()
             if (name) {
-              if (imageMap.has(name)) {
-                item.image = imageMap.get(name)
-                return
-              }
-              const normalized = name.toLowerCase().replace(/\s+/g, '')
-              if (imageMap.has(normalized)) {
-                item.image = imageMap.get(normalized)
-                return
+              if (itemDataMap.has(name)) {
+                data = itemDataMap.get(name)
+              } else {
+                const normalized = name.toLowerCase().replace(/\s+/g, '')
+                if (itemDataMap.has(normalized)) {
+                  data = itemDataMap.get(normalized)
+                }
               }
             }
-
             // 장소명 매칭 시도
-            const place = (item.place || '').trim()
-            if (place) {
-              if (imageMap.has(place)) {
-                item.image = imageMap.get(place)
-                return
-              }
-              const normalized = place.toLowerCase().replace(/\s+/g, '')
-              if (imageMap.has(normalized)) {
-                item.image = imageMap.get(normalized)
-                return
+            if (!data) {
+              const place = (item.place || '').trim()
+              if (place) {
+                if (itemDataMap.has(place)) {
+                  data = itemDataMap.get(place)
+                } else {
+                  const normalized = place.toLowerCase().replace(/\s+/g, '')
+                  if (itemDataMap.has(normalized)) {
+                    data = itemDataMap.get(normalized)
+                  }
+                }
               }
             }
+          }
 
-            // 폴백: Google Places 텍스트 검색으로 이미지 가져오기
-            if (item.type !== 'transport' && name) {
-              const fetchedImage = await fetchImageForQuery(name)
-              if (fetchedImage) {
-                item.image = fetchedImage
-              }
+          if (data) {
+            if (!item.image && data.image) item.image = data.image
+            if (!item.lat && data.lat) item.lat = data.lat
+            if (!item.lng && data.lng) item.lng = data.lng
+            if (!item.area && data.area) item.area = data.area
+          }
+
+          // 이미지 폴백 (여전히 이미지가 없으면 검색)
+          if (!item.image && item.type !== 'transport' && item.name) {
+            const fetchedImage = await fetchImageForQuery(item.name)
+            if (fetchedImage) {
+              item.image = fetchedImage
             }
           }
         }))
