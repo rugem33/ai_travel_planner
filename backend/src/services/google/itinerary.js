@@ -82,6 +82,8 @@ Output rules:
   - Preserve the \`id\` and \`name\` of locked items exactly.
 - Never use placeholders such as 'etc', '...', or '기타' to shorten the plan; fully list every activity and transport entry for each day.
 - Do not invent extra days. Avoid markdown.
+- **Meal Category Update Rule**: If a meal item (breakfast, lunch, dinner) is moved to a different time of day in \`currentItems\`, you MUST update its category to match the new time (e.g., if a 'Dinner' item is now in the morning slot, change its category to 'Breakfast' or '아침').
+- **Cafe Scheduling Rule**: Do not schedule items with category 'Cafe' or '카페' immediately BEFORE any meal item ('아침', '점심', '저녁', '식사'). Cafes should generally be placed AFTER meals.
 
 **Category Mapping Rules**:
 Use the following mapping for the 'category' field. The value must be one of the Korean terms below:
@@ -95,6 +97,7 @@ Use the following mapping for the 'category' field. The value must be one of the
 - lunch -> '점심'
 - dinner -> '저녁'
 - breakfast -> '아침'
+- cafe -> '카페'
 - place_of_worship -> '관광지'
 - park -> '공원'
 - amusement_park -> '테마파크'

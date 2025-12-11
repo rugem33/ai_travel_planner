@@ -113,7 +113,7 @@
                 }
             };
         </script>
-        <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap&libraries=places"></script>
+        <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap&libraries=places,marker&loading=async"></script>
 
         <script>
         window.addEventListener('DOMContentLoaded', function(){
@@ -239,6 +239,8 @@
                                                         time: item?.time || '',
                                                         description: item?.description || '',
                                                         area: item?.area || '',
+                                                        lat: item?.lat,
+                                                        lng: item?.lng,
                                                         mode: item?.mode || (isTransport ? '이동' : undefined),
                                                         minutes: minutes,
                                                         image: item?.image || item?.imageUrl || ''
@@ -323,9 +325,11 @@
                 updateRouteMap(currentColumns);
 
                 // 1. 헤더 행: 각 날짜별 TH 생성
-                currentColumns.forEach(col => {
+                currentColumns.forEach((col, idx) => {
                         const th = document.createElement('th');
-                        th.textContent = col.date;
+                        const color = routeColors[idx % routeColors.length];
+                        th.innerHTML = `<span style="display:inline-block;width:12px;height:12px;background-color:${color};border-radius:50%;margin-right:8px;vertical-align:middle;"></span><span style="vertical-align:middle;">${col.date}</span>`;
+                        
                         th.style.minWidth = '280px'; // 컬럼 너비 확보
                         th.style.padding = '12px';
                         th.style.textAlign = 'center';
@@ -385,7 +389,7 @@
                 body.appendChild(tr);
         }
 
-        function updateRouteMap(cols){
+        async function updateRouteMap(cols){
             const mapCard = document.querySelector('.map-card');
             
             // 맵 API가 로드되지 않았으면 대기
@@ -398,12 +402,32 @@
 
             // 맵 초기화 (최초 1회)
             if(!map) {
-                map = new google.maps.Map(routeMapContainer, {
-                    zoom: 10,
-                    center: { lat: 37.5665, lng: 126.9780 }, // 서울 시청 기본값
+                const savedState = JSON.parse(localStorage.getItem('map_view_state'));
+                const mapOptions = {
+                    zoom: savedState ? savedState.zoom : 10,
+                    center: savedState ? savedState.center : { lat: 37.5665, lng: 126.9780 }, // 서울 시청 기본값
                     mapTypeControl: false,
-                    streetViewControl: false
+                    streetViewControl: false,
+                    mapId: "DEMO_MAP_ID" // AdvancedMarkerElement 사용을 위한 필수 ID
+                };
+                
+                map = new google.maps.Map(routeMapContainer, mapOptions);
+                
+                if (savedState) {
+                    map.isRestored = true;
+                }
+
+                map.addListener('idle', () => {
+                    const center = map.getCenter();
+                    const zoom = map.getZoom();
+                    if(center && zoom) {
+                        localStorage.setItem('map_view_state', JSON.stringify({
+                            center: { lat: center.lat(), lng: center.lng() },
+                            zoom: zoom
+                        }));
+                    }
                 });
+
                 directionsService = new google.maps.DirectionsService();
             }
 
@@ -412,36 +436,102 @@
             directionsRenderers = [];
             mapMarkers.forEach(marker => marker.setMap(null));
             mapMarkers = [];
+            if(mapPolylines) {
+                mapPolylines.forEach(p => p.setMap(null));
+                mapPolylines = [];
+            }
 
             if(!cols || !cols.length) {
-                // 초기 위치 설정 (도착 공항 등)
-                const dest = state.search?.arrivalAirport || state.search?.arrivalCity || 'Incheon International Airport';
-                const geocoder = new google.maps.Geocoder();
-                geocoder.geocode({ 'address': dest }, function(results, status) {
-                    if (status === 'OK') {
-                        map.setCenter(results[0].geometry.location);
-                        new google.maps.Marker({
+                // 초기 위치 설정
+                // 우선순위: 1. 첫 번째 숙소 위치 (주소/좌표) 2. 도착 공항 좌표 3. 도착 공항/도시명
+
+                const fallbackToAirport = () => {
+                    if (state.search?.arrivalLat && state.search?.arrivalLng) {
+                         const pos = { lat: Number(state.search.arrivalLat), lng: Number(state.search.arrivalLng) };
+                         map.setCenter(pos);
+                         new google.maps.marker.AdvancedMarkerElement({
                             map: map,
-                            position: results[0].geometry.location
-                        });
+                            position: pos
+                         });
+                         return;
                     }
-                });
+
+                    const dest = state.search?.arrivalAirport || state.search?.arrivalCity || 'Incheon International Airport';
+                    const geocoder = new google.maps.Geocoder();
+                    geocoder.geocode({ 'address': dest }, function(results, status) {
+                        if (status === 'OK') {
+                            map.setCenter(results[0].geometry.location);
+                            new google.maps.marker.AdvancedMarkerElement({
+                                map: map,
+                                position: results[0].geometry.location
+                            });
+                        }
+                    });
+                };
+
+                // 1. 첫 번째 숙소 확인
+                if (state.hotels && state.hotels.length > 0) {
+                    const firstHotel = state.hotels[0];
+                    // 숙소에 좌표가 있다면 사용
+                    if (firstHotel.lat && firstHotel.lng) {
+                         const pos = { lat: Number(firstHotel.lat), lng: Number(firstHotel.lng) };
+                         map.setCenter(pos);
+                         new google.maps.marker.AdvancedMarkerElement({
+                            map: map,
+                            position: pos,
+                            title: firstHotel.name
+                         });
+                         return;
+                    }
+                    
+                    // 숙소 주소나 이름으로 검색
+                    const hotelQuery = firstHotel.address || firstHotel.name;
+                    if (hotelQuery) {
+                        const geocoder = new google.maps.Geocoder();
+                        geocoder.geocode({ 'address': hotelQuery }, function(results, status) {
+                            if (status === 'OK') {
+                                map.setCenter(results[0].geometry.location);
+                                new google.maps.marker.AdvancedMarkerElement({
+                                    map: map,
+                                    position: results[0].geometry.location,
+                                    title: firstHotel.name
+                                });
+                            } else {
+                                console.warn('Hotel geocoding failed, falling back to airport');
+                                fallbackToAirport();
+                            }
+                        });
+                        return;
+                    }
+                }
+
+                fallbackToAirport();
                 return;
             }
 
             const bounds = new google.maps.LatLngBounds();
             const useCar = state.search?.useCar;
             const travelMode = useCar ? google.maps.TravelMode.DRIVING : google.maps.TravelMode.TRANSIT;
+            let anyUpdates = false;
 
-            // 각 일자별로 경로 요청 및 렌더링
-            cols.forEach((col, index) => {
-                const dayColor = routeColors[index % routeColors.length];
+            // 각 일자별로 경로 요청 및 렌더링 (순차 처리)
+            for (let i = 0; i < cols.length; i++) {
+                const col = cols[i];
+                const dayColor = routeColors[i % routeColors.length];
+                
+                // 요일별 오프셋 적용 (중복 위치 및 경로 겹침 방지)
+                // 약 0.00015도 차이 (약 15m)
+                const offset = i * 0.00015; 
+
                 const waypoints = [];
                 
                 // 해당 일자의 장소 추출
                 if(Array.isArray(col.items)){
                     col.items.forEach(item => {
-                        if(item.type !== 'transport' && item.name){
+                        const isTransport = item.type === 'transport';
+                        const isArrivalDeparture = item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure';
+
+                        if(!isTransport && !isArrivalDeparture && item.name){
                             const query = item.area ? `${item.name}, ${item.area}` : item.name;
                             waypoints.push({
                                 location: query,
@@ -452,115 +542,128 @@
                     });
                 }
 
-                if(waypoints.length < 2) {
-                    // 장소가 1개인 경우 마커만 표시
-                    if(waypoints.length === 1) {
-                        const geocoder = new google.maps.Geocoder();
-                        geocoder.geocode({ 'address': waypoints[0].location }, function(results, status) {
-                            if (status === 'OK') {
-                                const pos = results[0].geometry.location;
-                                const marker = new google.maps.Marker({
-                                    map: map,
-                                    position: pos,
-                                    title: waypoints[0].itemData.name,
-                                    label: {
-                                        text: String(index + 1), // 일자 표시
-                                        color: "white"
-                                    },
-                                    icon: {
-                                        path: google.maps.SymbolPath.CIRCLE,
-                                        scale: 10,
-                                        fillColor: dayColor,
-                                        fillOpacity: 1,
-                                        strokeWeight: 2,
-                                        strokeColor: 'white',
-                                    }
-                                });
-                                marker.itemData = waypoints[0].itemData; // 참조 저장
-                                mapMarkers.push(marker);
-                                bounds.extend(pos);
-                                map.fitBounds(bounds);
-                            }
-                        });
-                    }
-                    return;
-                }
+                if(waypoints.length === 0) continue;
 
-                // Directions API 요청
-                const origin = waypoints[0].location;
-                const destination = waypoints[waypoints.length - 1].location;
-                const intermediates = waypoints.slice(1, -1).map(w => ({ location: w.location, stopover: true }));
+                // 마커 생성을 추적하기 위한 Set (인덱스 저장)
+                const markedIndices = new Set();
 
-                const request = {
-                    origin: origin,
-                    destination: destination,
-                    waypoints: intermediates,
-                    travelMode: travelMode
+                // 마커 생성 헬퍼 함수
+                const createMarker = (pos, idx, wp) => {
+                    if (markedIndices.has(idx)) return; // 이미 생성됨
+                    
+                    const lat = typeof pos.lat === 'function' ? pos.lat() : pos.lat;
+                    const lng = typeof pos.lng === 'function' ? pos.lng() : pos.lng;
+                    const adjustedPos = { lat: lat + offset, lng: lng + offset };
+
+                    // AdvancedMarkerElement 사용 (PinElement로 스타일링)
+                    const pin = new google.maps.marker.PinElement({
+                        glyphText: String(idx + 1),
+                        glyphColor: "white",
+                        background: dayColor,
+                        borderColor: "white",
+                        scale: 1.0
+                    });
+
+                    const marker = new google.maps.marker.AdvancedMarkerElement({
+                        position: adjustedPos,
+                        map: map,
+                        title: wp.itemData.name,
+                        content: pin.element,
+                        zIndex: (i * 1000) + idx
+                    });
+                    
+                    marker.itemData = wp.itemData;
+                    mapMarkers.push(marker);
+                    bounds.extend(pos); // bounds는 원래 위치 기준
+                    markedIndices.add(idx);
                 };
 
-                directionsService.route(request, function(result, status) {
-                    if (status === 'OK') {
-                        const renderer = new google.maps.DirectionsRenderer({
-                            map: map,
-                            directions: result,
-                            suppressMarkers: true, // 기본 마커 숨김 (커스텀 마커 사용)
-                            polylineOptions: {
-                                strokeColor: dayColor,
-                                strokeWeight: 5,
-                                strokeOpacity: 0.7
-                            }
-                        });
-                        directionsRenderers.push(renderer);
-                        
-                        // 경로의 모든 지점을 bounds에 추가
-                        const route = result.routes[0];
-                        route.legs.forEach((leg, legIndex) => {
-                            // 각 leg의 시작점 마커 (첫 번째 leg의 시작점은 전체 시작점)
-                            const startMarker = new google.maps.Marker({
-                                position: leg.start_location,
-                                map: map,
-                                title: waypoints[legIndex].itemData.name,
-                                icon: {
-                                    path: google.maps.SymbolPath.CIRCLE,
-                                    scale: 6,
-                                    fillColor: dayColor,
-                                    fillOpacity: 1,
-                                    strokeWeight: 2,
-                                    strokeColor: 'white'
-                                }
-                            });
-                            startMarker.itemData = waypoints[legIndex].itemData;
-                            mapMarkers.push(startMarker);
-                            bounds.extend(leg.start_location);
+                // 모든 지점의 좌표를 먼저 구함 (직선 연결을 위해)
+                const coords = [];
+                const geocoder = new google.maps.Geocoder();
+                
+                for (let j = 0; j < waypoints.length; j++) {
+                    const wp = waypoints[j];
+                    let pos = null;
 
-                            // 마지막 leg의 끝점 마커 (전체 도착점)
-                            if (legIndex === route.legs.length - 1) {
-                                const endMarker = new google.maps.Marker({
-                                    position: leg.end_location,
-                                    map: map,
-                                    title: waypoints[legIndex + 1].itemData.name,
-                                    icon: {
-                                        path: google.maps.SymbolPath.CIRCLE,
-                                        scale: 6,
-                                        fillColor: dayColor,
-                                        fillOpacity: 1,
-                                        strokeWeight: 2,
-                                        strokeColor: 'white'
-                                    }
+                    // 1. 기존 좌표 확인
+                    if (wp.itemData.lat && wp.itemData.lng) {
+                        pos = new google.maps.LatLng(Number(wp.itemData.lat), Number(wp.itemData.lng));
+                    } 
+                    // 2. 없으면 지오코딩
+                    else {
+                        try {
+                            pos = await new Promise((resolve) => {
+                                geocoder.geocode({ 'address': wp.location }, (results, status) => {
+                                    if (status === 'OK') resolve(results[0].geometry.location);
+                                    else resolve(null);
                                 });
-                                endMarker.itemData = waypoints[legIndex + 1].itemData;
-                                mapMarkers.push(endMarker);
-                                bounds.extend(leg.end_location);
+                            });
+                            
+                            if(pos) {
+                                // 좌표 저장
+                                wp.itemData.lat = typeof pos.lat === 'function' ? pos.lat() : pos.lat;
+                                wp.itemData.lng = typeof pos.lng === 'function' ? pos.lng() : pos.lng;
+                                anyUpdates = true;
                             }
-                        });
-                        
-                        // 모든 경로가 렌더링된 후 맵 범위 조정 (마지막에 한 번만 수행하면 좋지만 비동기라 여기서 계속 확장)
-                        map.fitBounds(bounds);
-                    } else {
-                        console.warn('Directions request failed due to ' + status);
+                            // Rate limit (API 호출 시에만)
+                            await new Promise(r => setTimeout(r, 200));
+                        } catch(e) {
+                            console.warn(e);
+                        }
                     }
-                });
-            });
+
+                    if(pos) {
+                        coords.push({ pos: pos, wp: wp, index: j });
+                    }
+                }
+
+                if (coords.length > 0) {
+                    // 마커 생성
+                    coords.forEach(c => {
+                        createMarker(c.pos, c.index, c.wp);
+                    });
+
+                    // 직선 경로 그리기 (Polyline)
+                    if (coords.length > 1) {
+                        const path = coords.map(c => {
+                            const lat = typeof c.pos.lat === 'function' ? c.pos.lat() : c.pos.lat;
+                            const lng = typeof c.pos.lng === 'function' ? c.pos.lng() : c.pos.lng;
+                            return {
+                                lat: lat + offset,
+                                lng: lng + offset
+                            };
+                        });
+
+                        const polyline = new google.maps.Polyline({
+                            path: path,
+                            strokeColor: dayColor,
+                            strokeWeight: 5,
+                            strokeOpacity: 1.0, // 실선
+                            zIndex: i,
+                            geodesic: true, // 지구 곡면 따라 자연스럽게
+                            map: map,
+                            icons: null // 아이콘 없음 (실선)
+                        });
+                        mapPolylines.push(polyline);
+                    }
+                }
+
+
+                // API Rate Limit 방지를 위한 딜레이 (API 호출이 있었을 때만 필요하지만 안전하게 유지)
+                await new Promise(r => setTimeout(r, 100));
+            }
+
+            // 좌표 업데이트가 있었다면 저장
+            if(anyUpdates) {
+                saveItinerary(cols);
+            }
+
+            // 모든 요청이 완료된 후 맵 범위 조정
+            // 저장된 위치가 없을 때만 자동 조정 (새로고침 시 위치 유지)
+            if (!bounds.isEmpty() && !map.isRestored) {
+                map.fitBounds(bounds);
+            }
         }
 
         function highlightMapItem(itemData, isHover) {
@@ -570,11 +673,17 @@
             const marker = mapMarkers.find(m => m.itemData && m.itemData.name === itemData.name);
             if(marker) {
                 if(isHover) {
-                    marker.setAnimation(google.maps.Animation.BOUNCE);
-                    // 맵 중심 이동 (선택 사항, 너무 자주 움직이면 어지러울 수 있음)
-                    // map.panTo(marker.getPosition()); 
+                    // AdvancedMarkerElement는 setAnimation을 지원하지 않음. CSS 클래스로 처리하거나 content 스타일 변경
+                    if (marker.content) {
+                        marker.content.style.transform = "scale(1.2)";
+                        marker.content.style.transition = "transform 0.2s";
+                        marker.zIndex = 999999;
+                    }
                 } else {
-                    marker.setAnimation(null);
+                    if (marker.content) {
+                        marker.content.style.transform = "scale(1.0)";
+                        marker.zIndex = null; // 원래 zIndex로 복구 (AdvancedMarkerElement는 zIndex 속성 지원)
+                    }
                 }
             }
         }
@@ -603,8 +712,16 @@
                     highlightMapItem(item, false);
                 });
                 
+                // 클릭 시 구글맵 검색 (새 탭)
+                el.addEventListener('click', () => {
+                    const query = item.area ? `${item.name}, ${item.area}` : item.name;
+                    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+                    window.open(url, '_blank');
+                });
+
                 // 수직 카드 스타일 설정
                 el.style.width = '100%';
+                el.style.cursor = 'pointer';
                 
                 // 이미지 URL 안전하게 처리
                 const safeUrl = (item.image || '').replace(/'/g, "%27");
@@ -620,7 +737,7 @@
                         <div class="meta">
                                 <div class="cat">${catLabel}</div>
                                 <div class="name">${item.name}</div>
-                                <div class="time">${item.time}${item.locked ? ' · 고정' : ''}</div>
+                                <div class="time">${item.time}${item.minutes > 0 ? ` (${item.minutes}분)` : ''}${item.locked ? ' · 고정' : ''}</div>
                                 ${item.area ? `<div class="area" style="font-size:11px; color:#98a2b3; margin-top:2px;">${item.area}</div>` : ''}
                         </div>`;
                 return el;

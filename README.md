@@ -171,20 +171,23 @@ docker compose logs -f backend
 ### db 및 redis 데이터 복원
 ```bash
 # db :
-Get-Content .\backups\postgres_backup.sql | docker exec -i web_tp-postgres-1 psql -U travel_user -d travel_db
+# 1. 기존 데이터 초기화 (주의: 현재 DB 데이터가 모두 삭제됩니다)
+docker compose exec -T postgres psql -U travel_user -d travel_db -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+
+# 2. 백업 파일로 복구
+Get-Content "backups/postgres_backup_20251212_054145.sql" | docker compose exec -T postgres psql -U travel_user -d travel_db
 
 
 # redis:
-# Redis 컨테이너 중지
-docker stop web_tp-redis-1
+# 1. Redis 서비스 중지
+docker compose stop redis
 
-# 덤프 파일 복사 (새 PC의 컨테이너 이름 확인 필요)
-docker cp .\backups\redis_dump.rdb web_tp-redis-1:/data/dump.
-# Redis 컨테이너 중지
-docker stop web_tp-redis-1
+# 2. 백업 파일을 컨테이너 내부로 복사 (덮어쓰기)
+# 주의: 컨테이너 이름(web_tp-redis-1)은 'docker compose ps'로 확인된 이름입니다.
+docker compose cp "backups/redis_backup_20251212_054145.rdb" web_tp-redis-1:/data/dump.rdb
 
-# 덤프 파일 복사 (새 PC의 컨테이너 이름 확인 필요)
-docker cp .\backups\redis_dump.rdb web_tp-redis-1:/data/dump.
+# 3. Redis 서비스 재시작
+docker compose start redis
 ```
 ## Notes
 

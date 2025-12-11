@@ -18,16 +18,19 @@
   </div>
 </header>
 
-<main class="container">
+<main class="container share-wrap">
   <section>
     <h1 class="h1 text-center mb-6" id="planTitle">공유된 일정</h1>
     <!-- 공유된 일정 테이블 표시 영역 -->
-    <div class="list-center">
+    <div class="itinerary-grid">
       <div class="table-card">
         <table class="plan" aria-label="여행 일정">
           <thead><tr id="dateHeadRow"></tr></thead>
           <tbody id="planBody"></tbody>
         </table>
+      </div>
+      <div class="map-card">
+          <div id="routeMap"></div>
       </div>
     </div>
   </section>
@@ -41,9 +44,28 @@
 </footer>
 
 <script>
+    window.initMap = function() {
+        console.log('Google Maps API loaded');
+        window.isMapLoaded = true;
+        if(window.pendingMapUpdate) {
+            window.pendingMapUpdate();
+            window.pendingMapUpdate = null;
+        }
+    };
+</script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap&libraries=places,marker&loading=async"></script>
+
+<script>
 (async function(){
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
+  const routeMapContainer = document.getElementById('routeMap');
+  
+  let map = null;
+  let mapMarkers = [];
+  let mapPolylines = [];
+  const routeColors = ['#FF0000', '#0000FF', '#008000', '#FFA500', '#800080', '#00FFFF', '#FF00FF'];
+
   if(!id) {
     alert('잘못된 접근입니다.');
     return;
@@ -68,6 +90,130 @@
       if(!mode) return '이동';
       const lower = mode.toLowerCase();
       return modeMap[lower] || mode;
+  }
+
+  async function updateRouteMap(cols){
+      if(!window.isMapLoaded || !window.google) {
+          window.pendingMapUpdate = () => updateRouteMap(cols);
+          return;
+      }
+
+      if(routeMapContainer) routeMapContainer.style.display = 'block';
+
+      if(!map) {
+          map = new google.maps.Map(routeMapContainer, {
+              zoom: 10,
+              center: { lat: 37.5665, lng: 126.9780 },
+              mapTypeControl: false,
+              streetViewControl: false,
+              mapId: "DEMO_MAP_ID"
+          });
+      }
+
+      // Clear existing
+      mapMarkers.forEach(m => m.map = null);
+      mapMarkers = [];
+      mapPolylines.forEach(p => p.setMap(null));
+      mapPolylines = [];
+
+      const bounds = new google.maps.LatLngBounds();
+
+      for (let i = 0; i < cols.length; i++) {
+          const col = cols[i];
+          const dayColor = routeColors[i % routeColors.length];
+          const offset = i * 0.00015;
+          const waypoints = [];
+
+          if(Array.isArray(col.items)){
+              col.items.forEach(item => {
+                  const isTransport = item.type === 'transport';
+                  const isArrivalDeparture = item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure';
+                  if(!isTransport && !isArrivalDeparture && item.name){
+                      const query = item.area ? `${item.name}, ${item.area}` : item.name;
+                      waypoints.push({ location: query, itemData: item });
+                  }
+              });
+          }
+
+          if(waypoints.length === 0) continue;
+
+          const createMarker = (pos, idx, wp) => {
+              const lat = typeof pos.lat === 'function' ? pos.lat() : pos.lat;
+              const lng = typeof pos.lng === 'function' ? pos.lng() : pos.lng;
+              const adjustedPos = { lat: lat + offset, lng: lng + offset };
+
+              const pin = new google.maps.marker.PinElement({
+                  glyphText: String(idx + 1),
+                  glyphColor: "white",
+                  background: dayColor,
+                  borderColor: "white",
+                  scale: 1.0
+              });
+
+              const marker = new google.maps.marker.AdvancedMarkerElement({
+                  position: adjustedPos,
+                  map: map,
+                  title: wp.itemData.name,
+                  content: pin.element,
+                  zIndex: (i * 1000) + idx
+              });
+              mapMarkers.push(marker);
+              bounds.extend(pos);
+          };
+
+          const coords = [];
+          const geocoder = new google.maps.Geocoder();
+
+          for (let j = 0; j < waypoints.length; j++) {
+              const wp = waypoints[j];
+              let pos = null;
+              
+              if (wp.itemData.lat && wp.itemData.lng) {
+                  pos = new google.maps.LatLng(Number(wp.itemData.lat), Number(wp.itemData.lng));
+              } else {
+                  try {
+                      pos = await new Promise((resolve) => {
+                          geocoder.geocode({ 'address': wp.location }, (results, status) => {
+                              if (status === 'OK') resolve(results[0].geometry.location);
+                              else resolve(null);
+                          });
+                      });
+                      await new Promise(r => setTimeout(r, 200));
+                  } catch(e) {}
+              }
+
+              if(pos) coords.push({ pos: pos, wp: wp, index: j });
+          }
+
+          if (coords.length > 0) {
+              coords.forEach(c => createMarker(c.pos, c.index, c.wp));
+
+              if (coords.length > 1) {
+                  const path = coords.map(c => {
+                      const lat = typeof c.pos.lat === 'function' ? c.pos.lat() : c.pos.lat;
+                      const lng = typeof c.pos.lng === 'function' ? c.pos.lng() : c.pos.lng;
+                      return { lat: lat + offset, lng: lng + offset };
+                  });
+
+                  const polyline = new google.maps.Polyline({
+                      path: path,
+                      strokeColor: dayColor,
+                      strokeWeight: 5,
+                      strokeOpacity: 1.0,
+                      zIndex: i,
+                      geodesic: true,
+                      map: map,
+                      icons: null
+                  });
+                  mapPolylines.push(polyline);
+              }
+          }
+          await new Promise(r => setTimeout(r, 100));
+      }
+
+      if (!bounds.isEmpty()) {
+          map.fitBounds(bounds);
+      }
   }
 
   try {
@@ -128,15 +274,18 @@
 
   // 컬럼 데이터 렌더링
   function renderColumns(columns){
+    updateRouteMap(columns); // 지도 업데이트
+
     const headRow = document.getElementById('dateHeadRow');
     const body = document.getElementById('planBody');
     
     headRow.innerHTML = '';
     body.innerHTML = '';
     const tr = document.createElement('tr');
-    columns.forEach(col => {
+    columns.forEach((col, idx) => {
       const th = document.createElement('th');
-      th.textContent = col.date;
+      const color = routeColors[idx % routeColors.length];
+      th.innerHTML = `<span style="display:inline-block;width:12px;height:12px;background-color:${color};border-radius:50%;margin-right:8px;vertical-align:middle;"></span><span style="vertical-align:middle;">${col.date}</span>`;
       headRow.appendChild(th);
 
       const td = document.createElement('td');
@@ -149,14 +298,27 @@
         } else {
           const div = document.createElement('div');
           div.className = 'item';
+          div.style.cursor = 'pointer';
+
+          // 클릭 이벤트 추가
+          div.addEventListener('click', () => {
+              const query = item.area ? `${item.name}, ${item.area}` : item.name;
+              const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+              window.open(url, '_blank');
+          });
+
           const url = item.image || item.imageUrl || '';
           const imgStyle = url ? `style="background-image: url('${url}');"` : '';
+          
+          // 시간 표시 수정
+          const timeDisplay = `${item.time}${item.minutes > 0 ? ` (${item.minutes}분)` : ''}`;
+
           div.innerHTML = `
             <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
             <div class="meta">
               <div class="cat">${item.category}</div>
               <div class="name">${item.name}</div>
-              <div class="time">${item.time}</div>
+              <div class="time">${timeDisplay}</div>
             </div>`;
           td.appendChild(div);
         }

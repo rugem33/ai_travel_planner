@@ -42,12 +42,15 @@
     </div>
 
     <!-- 생성된 일정만 표시/공유/내보내기 대상 -->
-    <div class="list-center">
+    <div class="itinerary-grid">
       <div class="table-card" id="exportTarget">
         <table class="plan" aria-label="여행 일정">
           <thead><tr id="dateHeadRow"></tr></thead>
           <tbody id="planBody"></tbody>
         </table>
+      </div>
+      <div class="map-card">
+          <div id="routeMap"></div>
       </div>
     </div>
 
@@ -77,40 +80,299 @@
   </div>
 </div>
 
+<!-- Google Maps JS API -->
 <script>
-(function(){
+    // 전역 콜백 함수 정의
+    window.initMap = function() {
+        console.log('Google Maps API loaded');
+        window.isMapLoaded = true;
+        // 이미 데이터가 로드되어 있다면 맵 초기화 시도
+        if(window.pendingMapUpdate) {
+            window.pendingMapUpdate();
+            window.pendingMapUpdate = null;
+        }
+    };
+</script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap&libraries=places,marker&loading=async"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
   const headRow = document.getElementById('dateHeadRow');
   const body = document.getElementById('planBody');
+  const routeMapContainer = document.getElementById('routeMap');
+
+  // Google Maps 관련 변수
+  let map = null;
+  let mapMarkers = []; // 마커 배열
+  let mapPolylines = []; // 폴리라인 배열
+  
+  // 일자별 경로 색상
+  const routeColors = [
+      '#FF0000', '#0000FF', '#008000', '#FFA500', '#800080', '#00FFFF', '#FF00FF'
+  ];
+
+  async function updateRouteMap(cols){
+      // 맵 API가 로드되지 않았으면 대기
+      if(!window.isMapLoaded || !window.google) {
+          window.pendingMapUpdate = () => updateRouteMap(cols);
+          return;
+      }
+
+      if(routeMapContainer) routeMapContainer.style.display = 'block';
+
+      // 맵 초기화 (최초 1회)
+      if(!map) {
+          map = new google.maps.Map(routeMapContainer, {
+              zoom: 10,
+              center: { lat: 37.5665, lng: 126.9780 },
+              mapTypeControl: false,
+              streetViewControl: false,
+              mapId: "DEMO_MAP_ID"
+          });
+      }
+
+      // 기존 마커 및 경로 제거
+      mapMarkers.forEach(marker => marker.setMap(null));
+      mapMarkers = [];
+      if(mapPolylines) {
+          mapPolylines.forEach(p => p.setMap(null));
+          mapPolylines = [];
+      }
+
+      if(!cols || !cols.length) return;
+
+      const bounds = new google.maps.LatLngBounds();
+
+      // 각 일자별로 경로 요청 및 렌더링
+      for (let i = 0; i < cols.length; i++) {
+          const col = cols[i];
+          const dayColor = routeColors[i % routeColors.length];
+          const offset = i * 0.00015; 
+
+          const waypoints = [];
+          
+          // 해당 일자의 장소 추출
+          if(Array.isArray(col.items)){
+              col.items.forEach(item => {
+                  const isTransport = item.type === 'transport';
+                  const isArrivalDeparture = item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure';
+
+                  if(!isTransport && !isArrivalDeparture && item.name){
+                      const query = item.area ? `${item.name}, ${item.area}` : item.name;
+                      waypoints.push({
+                          location: query,
+                          stopover: true,
+                          itemData: item
+                      });
+                  }
+              });
+          }
+
+          if(waypoints.length === 0) continue;
+
+          const markedIndices = new Set();
+
+          const createMarker = (pos, idx, wp) => {
+              if (markedIndices.has(idx)) return;
+              
+              const lat = typeof pos.lat === 'function' ? pos.lat() : pos.lat;
+              const lng = typeof pos.lng === 'function' ? pos.lng() : pos.lng;
+              const adjustedPos = { lat: lat + offset, lng: lng + offset };
+
+              const pin = new google.maps.marker.PinElement({
+                  glyphText: String(idx + 1),
+                  glyphColor: "white",
+                  background: dayColor,
+                  borderColor: "white",
+                  scale: 1.0
+              });
+
+              const marker = new google.maps.marker.AdvancedMarkerElement({
+                  position: adjustedPos,
+                  map: map,
+                  title: wp.itemData.name,
+                  content: pin.element,
+                  zIndex: (i * 1000) + idx
+              });
+              
+              marker.itemData = wp.itemData;
+              mapMarkers.push(marker);
+              bounds.extend(pos);
+              markedIndices.add(idx);
+          };
+
+          const coords = [];
+          const geocoder = new google.maps.Geocoder();
+          
+          for (let j = 0; j < waypoints.length; j++) {
+              const wp = waypoints[j];
+              let pos = null;
+
+              if (wp.itemData.lat && wp.itemData.lng) {
+                  pos = new google.maps.LatLng(Number(wp.itemData.lat), Number(wp.itemData.lng));
+              } else {
+                  try {
+                      pos = await new Promise((resolve) => {
+                          geocoder.geocode({ 'address': wp.location }, (results, status) => {
+                              if (status === 'OK') resolve(results[0].geometry.location);
+                              else resolve(null);
+                          });
+                      });
+                      // Rate limit
+                      await new Promise(r => setTimeout(r, 200));
+                  } catch(e) {
+                      console.warn(e);
+                  }
+              }
+
+              if(pos) {
+                  coords.push({ pos: pos, wp: wp, index: j });
+              }
+          }
+
+          if (coords.length > 0) {
+              coords.forEach(c => {
+                  createMarker(c.pos, c.index, c.wp);
+              });
+
+              if (coords.length > 1) {
+                  const path = coords.map(c => {
+                      const lat = typeof c.pos.lat === 'function' ? c.pos.lat() : c.pos.lat;
+                      const lng = typeof c.pos.lng === 'function' ? c.pos.lng() : c.pos.lng;
+                      return {
+                          lat: lat + offset,
+                          lng: lng + offset
+                      };
+                  });
+
+                  const polyline = new google.maps.Polyline({
+                      path: path,
+                      strokeColor: dayColor,
+                      strokeWeight: 5,
+                      strokeOpacity: 1.0,
+                      zIndex: i,
+                      geodesic: true,
+                      map: map,
+                      icons: null
+                  });
+                  mapPolylines.push(polyline);
+              }
+          }
+          await new Promise(r => setTimeout(r, 100));
+      }
+
+      if (!bounds.isEmpty()) {
+          map.fitBounds(bounds);
+      }
+  }
+
+  // 이동 수단별 한글 라벨 매핑
+  const modeMap = {
+      'walk': '도보',
+      'walking': '도보',
+      'car': '자동차',
+      'drive': '자동차',
+      'driving': '자동차',
+      'taxi': '택시',
+      'train': '열차',
+      'subway': '지하철',
+      'bus': '버스',
+      'public_transport': '대중교통',
+      'transit': '대중교통'
+  };
+
+  function getModeLabel(mode) {
+      if(!mode) return '이동';
+      const lower = mode.toLowerCase();
+      return modeMap[lower] || mode;
+  }
+
+  function renderTransport(info, isDotted = false){
+      const el = document.createElement('div');
+      el.className = 'transport';
+      
+      // 수직 이동(아래 화살표) 스타일
+      el.style.display = 'flex';
+      el.style.flexDirection = 'column';
+      el.style.alignItems = 'center';
+      el.style.width = '100%';
+      el.style.padding = '0';
+      el.style.background = 'transparent';
+      el.style.border = 'none';
+      
+      const minutesDisplay = (info.minutes !== undefined && info.minutes !== null) ? `${info.minutes}분` : '';
+      
+      let modeDisplay = getModeLabel(info.mode);
+      if(info.category === '공항/이동' || info.category === 'arrival' || info.category === 'departure'){
+          modeDisplay = info.name || modeDisplay;
+      }
+      
+      // 상세 설명이 있으면 사용
+      if(info.description) {
+          modeDisplay = info.description;
+      }
+
+      const lineStyle = isDotted 
+          ? 'border-left: 2px dotted var(--border); width: 0;' 
+          : 'width: 2px; background: var(--border);';
+
+      el.innerHTML = `
+              <div style="height:12px; ${lineStyle}"></div>
+              <div style="font-size:11px; color:var(--muted); padding:2px 0; text-align:center; max-width: 200px; word-break: keep-all;">
+                  ${modeDisplay} ${minutesDisplay}
+              </div>
+              <div style="height:12px; ${lineStyle}"></div>
+              <div style="width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid var(--border); margin-top:-2px;"></div>
+              `;
+      return el;
+  }
 
   // 컬럼 데이터 렌더링
   function renderColumns(columns){
     headRow.innerHTML = '';
     body.innerHTML = '';
+    
+    // 지도 업데이트 호출
+    updateRouteMap(columns);
+
     const tr = document.createElement('tr');
-    columns.forEach(col => {
+    columns.forEach((col, idx) => {
       const th = document.createElement('th');
-      th.textContent = col.date;
+      const color = routeColors[idx % routeColors.length];
+      th.innerHTML = `<span style="display:inline-block;width:12px;height:12px;background-color:${color};border-radius:50%;margin-right:8px;vertical-align:middle;"></span><span style="vertical-align:middle;">${col.date}</span>`;
       headRow.appendChild(th);
 
       const td = document.createElement('td');
       td.className = 'col';
       col.items.forEach(item => {
         if(item.type === 'transport'){
-          const div = document.createElement('div');
-          div.className = 'transport';
-          div.innerHTML = `<span class="mode">${item.mode}</span><span class="time">${item.minutes}분 이동</span>`;
-          td.appendChild(div);
-        }else{
+          td.appendChild(renderTransport(item));
+        } else if(item.category === '공항/이동' || item.category === 'arrival' || item.category === 'departure'){
+          td.appendChild(renderTransport(item, true));
+        } else {
           const div = document.createElement('div');
           div.className = 'item';
+          div.style.cursor = 'pointer'; // 클릭 가능 표시
+          
+          // 클릭 시 구글맵 검색
+          div.addEventListener('click', () => {
+              const query = item.area ? `${item.name}, ${item.area}` : item.name;
+              const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+              window.open(url, '_blank');
+          });
+
           const url = item.image || item.imageUrl || '';
           const imgStyle = url ? `style="background-image: url('${url}');"` : '';
+          
+          // 머무는 시간 표시 추가
+          const duration = item.minutes > 0 ? ` (${item.minutes}분)` : '';
+          
           div.innerHTML = `
             <div class="thumb bg-cover-center" aria-hidden="true" ${imgStyle}></div>
             <div class="meta">
               <div class="cat">${item.category}</div>
               <div class="name">${item.name}</div>
-              <div class="time">${item.time}</div>
+              <div class="time">${item.time}${duration}</div>
             </div>`;
           td.appendChild(div);
         }
@@ -129,22 +391,13 @@
       renderColumns(cols);
       return true;
     }
-    const snap = state.itinerary?.htmlSnapshot;
-    if(snap){
-      const tmp = document.createElement('div');
-      tmp.innerHTML = snap;
-      const head = tmp.querySelector('thead');
-      const tb = tmp.querySelector('tbody');
-      if(head && tb){
-        headRow.innerHTML = head.innerHTML;
-        body.innerHTML = tb.innerHTML;
-        return true;
-      }
-    }
+    // 스냅샷 HTML이 있어도 컬럼 데이터가 없으면 지도를 그릴 수 없으므로
+    // HTML 스냅샷만으로는 지도를 복원할 수 없음.
+    // 따라서 여기서는 컬럼 데이터가 있는 경우만 처리.
     return false;
   }
 
-  // 로컬 스토리지 스냅샷으로부터 렌더링 시도
+  // 로컬 스토리지 스냅샷으로부터 렌더링 시도 (HTML만 복원)
   function renderFromSnapshot(){
     const planHTML = localStorage.getItem('itineraryPlanHTML');
     if(!planHTML) return false;
@@ -155,6 +408,7 @@
     if(head && tb){
       headRow.innerHTML = head.innerHTML;
       body.innerHTML = tb.innerHTML;
+      // 주의: HTML만 복원된 경우 지도는 그려지지 않음
       return true;
     }
     return false;
@@ -271,7 +525,7 @@
     }
   });
 
-})();
+});
 </script>
 </body>
 </html>
