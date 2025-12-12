@@ -55,7 +55,8 @@ async function getAccessToken () {
       client_secret: process.env.AMADEUS_CLIENT_SECRET
     }),
     {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      family: 4
     }
   )
 
@@ -92,7 +93,8 @@ export async function searchAirports ({ keyword, subType = 'AIRPORT', pageLimit 
         subType,
         keyword: normalizedKeyword,
         'page[limit]': pageLimit
-      }
+      },
+      family: 4
     })
 
     const list = Array.isArray(response.data?.data) ? response.data.data : []
@@ -134,7 +136,8 @@ export async function fetchFlights ({ origin, destination, departureDate, return
   if (returnDate) params.returnDate = returnDate
   const response = await axios.get(`${AMA_BASE_URL}/v2/shopping/flight-offers`, {
     headers: { Authorization: `Bearer ${token}` },
-    params
+    params,
+    family: 4
   })
 
   return response.data
@@ -163,7 +166,8 @@ export async function getAirportCoordinates (airportCode) {
         subType: 'AIRPORT',
         keyword,
         'page[limit]': 5
-      }
+      },
+      family: 4
     })
     const list = Array.isArray(res.data?.data) ? res.data.data : []
     const match = list.find(item => String(item.iataCode).toUpperCase() === keyword) || list[0]

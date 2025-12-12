@@ -24,7 +24,8 @@ export async function getFxRate ({ from = 'USD', to = 'KRW' } = {}) {
   if (cached) return Number(cached)
 
   const resp = await axios.get('https://api.frankfurter.app/latest', {
-    params: { from: base, to: target }
+    params: { from: base, to: target },
+    family: 4
   })
   const rate = Number(resp.data?.rates?.[target])
   if (!rate || Number.isNaN(rate)) {

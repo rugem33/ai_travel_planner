@@ -169,13 +169,25 @@ docker compose logs -f backend
 ```
 
 ### db 및 redis 데이터 복원
+
+**자동 복구 스크립트 (Windows PowerShell)**
+새로운 PC에서 환경을 세팅하거나 DB를 초기화해야 할 때 사용하세요.
+```powershell
+# 기본 백업 파일로 복구
+powershell -ExecutionPolicy Bypass -File .\restore_db.ps1
+
+# 특정 백업 파일 지정
+powershell -ExecutionPolicy Bypass -File .\restore_db.ps1 -BackupFile "backups/my_backup.sql"
+```
+
+**수동 복구 방법**
 ```bash
 # db :
 # 1. 기존 데이터 초기화 (주의: 현재 DB 데이터가 모두 삭제됩니다)
 docker compose exec -T postgres psql -U travel_user -d travel_db -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 
-# 2. 백업 파일로 복구
-Get-Content "backups/postgres_backup_20251212_054145.sql" | docker compose exec -T postgres psql -U travel_user -d travel_db
+# 2. 백업 파일로 복구 (인코딩 문제 발생 시 restore_db.ps1 사용 권장)
+# Get-Content "backups/postgres_backup_20251212_054145.sql" | docker compose exec -T postgres psql -U travel_user -d travel_db
 
 
 # redis:
@@ -189,6 +201,14 @@ docker compose cp "backups/redis_backup_20251212_054145.rdb" web_tp-redis-1:/dat
 # 3. Redis 서비스 재시작
 docker compose start redis
 ```
+
+## 새 PC로 프로젝트 이동 시 체크리스트
+
+1. **소스 코드 복사**: 프로젝트 폴더 전체를 새 PC로 이동합니다.
+2. **환경 변수 설정**: `backend/.env` 파일을 생성하고 API 키(`GOOGLE_MAPS_API_KEY` 등)를 입력합니다.
+3. **Docker 실행**: `docker compose up --build` 명령어로 서버를 실행합니다.
+4. **DB 복구**: `./restore_db.ps1` 스크립트를 실행하여 데이터베이스 테이블과 데이터를 생성합니다.
+
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
