@@ -1,7 +1,7 @@
 :root {
 	--bg: #f8f9fa;
 	--card: #ffffff;
-	--muted: #6c757d;
+	--muted: #43494e;
 	--text: #212529;
 	--brand-weak: #ffa679;
 	--brand: #ff7e36;
@@ -95,7 +95,7 @@ a {
 	filter: brightness(1.05)
 }
 .btn.ghost {
-	background: rgba(198, 198, 198, 0.8);
+	background: rgba(223, 223, 223, 0.8);
 	color: #000;
 }
 .btn.primary {
