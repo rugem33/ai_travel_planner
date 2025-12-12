@@ -33,9 +33,9 @@ flowchart LR
     subgraph Services["외부 서비스/내부 자원"]
         Amadeus["Amadeus 항공 API"]
         Google["Google Places API (호텔/관광지/음식점)"]
-        OpenAI["OpenAI API (일정 생성)"]
-        Postgres["PostgreSQL (ensureUsersTable 등)"]
-        Redis["Redis 캐시"]
+        Gemini["Google Gemini API (일정 생성)"]
+        Postgres["PostgreSQL (사용자/일정 DB)"]
+        Redis["Redis (토큰/일정 캐시)"]
     end
 
     Client -->|"정적 자산 요청 HTML/CSS/JS"| App
@@ -44,7 +44,7 @@ flowchart LR
     Controllers -->|데이터/토큰 조회| Redis
     Controllers -->|영속 데이터| Postgres
     Controllers -->|항공/숙소/관광지/음식점| Amadeus & Google
-    Controllers -->|AI 일정 생성| OpenAI
+    Controllers -->|AI 일정 생성| Gemini
 ```
 
 
@@ -71,8 +71,7 @@ web_tp/
 │       │   ├── amadeus/
 │       │   │   └── index.js
 │       │   ├── google/
-│       │   │   └── places.js
-│       │   ├── openai/
+│       │   │   ├── places.js
 │       │   │   └── itinerary.js
 │       └── utils/
 │           ├── postgres.js
