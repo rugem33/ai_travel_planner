@@ -2,6 +2,7 @@ import axios from 'axios'
 import crypto from 'crypto'
 import { fetchImageForQuery } from './places.js'
 import { getRedisClient } from '../../utils/redis.js'
+import { connectPostgres } from '../../utils/postgres.js'
 
 // Google Gemini API 엔드포인트 및 기본 모델 설정
 const GOOGLE_AI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -519,12 +520,35 @@ export async function buildItinerary (payload = {}) {
     }
 
     // 캐시 저장 (1시간)
-    if (redis && !warnings.length) {
+    if (!warnings.length) {
+      // 1. Redis 저장
+      if (redis) {
+        try {
+          await redis.setex(cacheKey, 3600, JSON.stringify(result))
+          console.log('[buildItinerary] Result cached to Redis.')
+        } catch (err) {
+          console.warn('[buildItinerary] Failed to cache result to Redis:', err.message)
+        }
+      }
+
+      // 2. DB 저장 (PostgreSQL)
       try {
-        await redis.setex(cacheKey, 3600, JSON.stringify(result))
-        console.log('[buildItinerary] Result cached to Redis.')
+        const pg = await connectPostgres()
+        await pg.query(`
+          CREATE TABLE IF NOT EXISTS itinerary_cache (
+            hash TEXT PRIMARY KEY,
+            result JSONB,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          )
+        `)
+        await pg.query(
+          `INSERT INTO itinerary_cache (hash, result) VALUES ($1, $2)
+           ON CONFLICT (hash) DO UPDATE SET result = EXCLUDED.result, created_at = NOW()`,
+          [cacheKey, result]
+        )
+        console.log('[buildItinerary] Result cached to DB.')
       } catch (err) {
-        console.warn('[buildItinerary] Failed to cache result:', err.message)
+        console.warn('[buildItinerary] Failed to cache result to DB:', err.message)
       }
     }
 
