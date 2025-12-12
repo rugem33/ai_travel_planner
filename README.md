@@ -20,26 +20,26 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 ```mermaid
 flowchart LR
     subgraph Client["브라우저/정적 프런트엔드 (frontend/)"]
-        HTML["HTML 페이지\n(index, flights, hotels 등)"]
+        HTML["HTML 페이지 (index, flights, hotels 등)"]
         JS["스크립트 (script.js, auth.js 등)"]
     end
 
     subgraph Backend["Express API 서버 (backend/src)"]
-        App["app.js\n- CORS/쿠키/바디 파서\n- 정적 파일 서빙\n- /api 라우팅"]
+        App["app.js - CORS/쿠키/바디 파서 - 정적 파일 서빙 - /api 라우팅"]
         Routes["routes/index.js\ntravel / forex / auth / itinerary"]
-        Controllers["controllers/*\n(여행/환율/인증/일정)"]
+        Controllers["controllers/ (여행/환율/인증/일정)"]
     end
 
     subgraph Services["외부 서비스/내부 자원"]
         Amadeus["Amadeus 항공 API"]
-        Google["Google Places API\n(호텔/관광지/음식점)"]
-        OpenAI["OpenAI API\n(일정 생성)"]
-        Postgres["PostgreSQL\n(ensureUsersTable 등)"]
+        Google["Google Places API (호텔/관광지/음식점)"]
+        OpenAI["OpenAI API (일정 생성)"]
+        Postgres["PostgreSQL (ensureUsersTable 등)"]
         Redis["Redis 캐시"]
     end
 
-    Client -->|"정적 자산 요청\nHTML/CSS/JS"| App
-    Client -->|"AJAX 요청\n/api/*"| Routes
+    Client -->|"정적 자산 요청 HTML/CSS/JS"| App
+    Client -->|"AJAX 요청 /api/*"| Routes
     Routes --> Controllers
     Controllers -->|데이터/토큰 조회| Redis
     Controllers -->|영속 데이터| Postgres
