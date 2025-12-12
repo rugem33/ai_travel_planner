@@ -10,7 +10,7 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 - **Hotel search:** Google Places API (Amadeus는 공항 좌표 조회에만 사용)
 - **Attractions:** Google Maps Places API
 - **Restaurants:** Google Maps Places API
-- **Itinerary generation:** OpenAI API
+- **Itinerary generation:** Google Gemini API
 - **Secrets management:** Environment variables via `.env`
 
 > **Note:** Attractions, restaurants, and hotel discovery share the same `GOOGLE_MAPS_API_KEY` configuration.
@@ -48,10 +48,11 @@ flowchart LR
 ```
 
 
-```
+```mermaid
 web_tp/
 ├── README.md
 ├── docker-compose.yml
+├── backups/
 ├── backend/
 │   ├── Dockerfile
 │   ├── package.json
@@ -63,6 +64,7 @@ web_tp/
 │       ├── config/
 │       │   └── env.js
 │       ├── controllers/
+│       │   ├── forex-controller.js
 │       │   └── travel-controller.js
 │       ├── routes/
 │       │   ├── index.js
@@ -70,14 +72,28 @@ web_tp/
 │       ├── services/
 │       │   ├── amadeus/
 │       │   │   └── index.js
-│       │   ├── google/
-│       │   │   ├── places.js
-│       │   │   └── itinerary.js
+│       │   ├── forex/
+│       │   │   └── index.js
+│       │   └── google/
+│       │       ├── places.js
+│       │       └── itinerary.js
 │       └── utils/
 │           ├── postgres.js
 │           └── redis.js
 └── frontend/
-    └── ... (existing static assets)
+    ├── index.html
+    ├── flights.html
+    ├── hotels.html
+    ├── attractions.html
+    ├── restaurants.html
+    ├── itinerary-create.html
+    ├── itinerary-output.html
+    ├── share.html
+    ├── mypage.html
+    ├── login.html
+    ├── signup.html
+    ├── styles.css
+    └── script.js
 ```
 
 
