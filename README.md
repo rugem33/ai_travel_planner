@@ -48,7 +48,7 @@ flowchart LR
 ```
 
 
-```mermaid
+```
 web_tp/
 ├── README.md
 ├── docker-compose.yml
