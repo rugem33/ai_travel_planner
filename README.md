@@ -17,6 +17,37 @@ This repository contains the groundwork for an AI-driven travel itinerary planni
 
 ## Project Structure
 
+```mermaid
+flowchart LR
+    subgraph Client["브라우저/정적 프런트엔드 (frontend/)"]
+        HTML["HTML 페이지\n(index, flights, hotels 등)"]
+        JS["스크립트 (script.js, auth.js 등)"]
+    end
+
+    subgraph Backend["Express API 서버 (backend/src)"]
+        App["app.js\n- CORS/쿠키/바디 파서\n- 정적 파일 서빙\n- /api 라우팅"]
+        Routes["routes/index.js\ntravel / forex / auth / itinerary"]
+        Controllers["controllers/*\n(여행/환율/인증/일정)"]
+    end
+
+    subgraph Services["외부 서비스/내부 자원"]
+        Amadeus["Amadeus 항공 API"]
+        Google["Google Places API\n(호텔/관광지/음식점)"]
+        OpenAI["OpenAI API\n(일정 생성)"]
+        Postgres["PostgreSQL\n(ensureUsersTable 등)"]
+        Redis["Redis 캐시"]
+    end
+
+    Client -->|"정적 자산 요청\nHTML/CSS/JS"| App
+    Client -->|"AJAX 요청\n/api/*"| Routes
+    Routes --> Controllers
+    Controllers -->|데이터/토큰 조회| Redis
+    Controllers -->|영속 데이터| Postgres
+    Controllers -->|항공/숙소/관광지/음식점| Amadeus & Google
+    Controllers -->|AI 일정 생성| OpenAI
+```
+
+
 ```
 web_tp/
 ├── README.md
@@ -169,25 +200,13 @@ docker compose logs -f backend
 ```
 
 ### db 및 redis 데이터 복원
-
-**자동 복구 스크립트 (Windows PowerShell)**
-새로운 PC에서 환경을 세팅하거나 DB를 초기화해야 할 때 사용하세요.
-```powershell
-# 기본 백업 파일로 복구
-powershell -ExecutionPolicy Bypass -File .\restore_db.ps1
-
-# 특정 백업 파일 지정
-powershell -ExecutionPolicy Bypass -File .\restore_db.ps1 -BackupFile "backups/my_backup.sql"
-```
-
-**수동 복구 방법**
 ```bash
 # db :
 # 1. 기존 데이터 초기화 (주의: 현재 DB 데이터가 모두 삭제됩니다)
 docker compose exec -T postgres psql -U travel_user -d travel_db -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 
-# 2. 백업 파일로 복구 (인코딩 문제 발생 시 restore_db.ps1 사용 권장)
-# Get-Content "backups/postgres_backup_20251212_054145.sql" | docker compose exec -T postgres psql -U travel_user -d travel_db
+# 2. 백업 파일로 복구
+Get-Content "backups/postgres_backup_20251212_054145.sql" | docker compose exec -T postgres psql -U travel_user -d travel_db
 
 
 # redis:
@@ -201,14 +220,6 @@ docker compose cp "backups/redis_backup_20251212_054145.rdb" web_tp-redis-1:/dat
 # 3. Redis 서비스 재시작
 docker compose start redis
 ```
-
-## 새 PC로 프로젝트 이동 시 체크리스트
-
-1. **소스 코드 복사**: 프로젝트 폴더 전체를 새 PC로 이동합니다.
-2. **환경 변수 설정**: `backend/.env` 파일을 생성하고 API 키(`GOOGLE_MAPS_API_KEY` 등)를 입력합니다.
-3. **Docker 실행**: `docker compose up --build` 명령어로 서버를 실행합니다.
-4. **DB 복구**: `./restore_db.ps1` 스크립트를 실행하여 데이터베이스 테이블과 데이터를 생성합니다.
-
 ## Notes
 
 - The Amadeus API currently points to the **test** environment; update to production endpoints when ready.
