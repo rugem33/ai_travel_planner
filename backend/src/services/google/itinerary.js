@@ -1,5 +1,7 @@
 import axios from 'axios'
+import crypto from 'crypto'
 import { fetchImageForQuery } from './places.js'
+import { getRedisClient } from '../../utils/redis.js'
 
 // Google Gemini API 엔드포인트 및 기본 모델 설정
 const GOOGLE_AI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -283,6 +285,20 @@ export async function buildItinerary (payload = {}) {
     throw new ItineraryError('Google AI API Key가 설정되지 않았습니다.', { status: 500, code: 'MISSING_API_KEY' })
   }
 
+  // 캐시 키 생성 (payload 기반 해시)
+  const cacheKey = `itinerary:${crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex')}`
+  let redis = null
+  try {
+    redis = getRedisClient()
+    const cached = await redis.get(cacheKey)
+    if (cached) {
+      console.log('[buildItinerary] Cache hit! Returning cached itinerary.')
+      return JSON.parse(cached)
+    }
+  } catch (err) {
+    console.warn('[buildItinerary] Redis cache check failed:', err.message)
+  }
+
   const startDate = payload?.startDate
   const endDate = payload?.endDate
   if (!isDateLike(startDate) || !isDateLike(endDate)) {
@@ -489,7 +505,7 @@ export async function buildItinerary (payload = {}) {
       }
     }))
 
-    return {
+    const result = {
       columns,
       meta: {
         model: resolvedModel,
@@ -500,6 +516,18 @@ export async function buildItinerary (payload = {}) {
         fallback: warnings.length ? { applied: true, strategy: columns.some(col => col.items?.length) ? 'currentItems' : 'dateRange' } : undefined
       }
     }
+
+    // 캐시 저장 (1시간)
+    if (redis && !warnings.length) {
+      try {
+        await redis.setex(cacheKey, 3600, JSON.stringify(result))
+        console.log('[buildItinerary] Result cached to Redis.')
+      } catch (err) {
+        console.warn('[buildItinerary] Failed to cache result:', err.message)
+      }
+    }
+
+    return result
   } catch (error) {
     console.error('[buildItinerary] Error details:', error.response?.data || error.message)
     if (error instanceof ItineraryError) throw error
