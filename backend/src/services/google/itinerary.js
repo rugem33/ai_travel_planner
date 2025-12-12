@@ -363,7 +363,8 @@ export async function buildItinerary (payload = {}) {
       {
         headers: {
           'Content-Type': 'application/json'
-        }
+        },
+        family: 4
       }
     )
 

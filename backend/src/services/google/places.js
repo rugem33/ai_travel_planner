@@ -148,7 +148,7 @@ function normalizeRadiusMeters (radius) {
 
 // Google Places API 호출 래퍼 함수
 async function callPlacesApi (url, params) {
-  const response = await axios.get(url, { params })
+  const response = await axios.get(url, { params, family: 4 })
   const status = response.data?.status || 'OK'
   if (status !== 'OK' && status !== 'ZERO_RESULTS') {
     return {
@@ -172,7 +172,8 @@ async function fetchPlaceDetails (placeId) {
         key: process.env.GOOGLE_MAPS_API_KEY,
         place_id: placeId,
         fields: 'place_id,name,formatted_address,vicinity,geometry,opening_hours,types,price_level,rating,user_ratings_total,photos,attributes'
-      }
+      },
+      family: 4
     })
     const status = response.data?.status || 'OK'
     if (status !== 'OK') {
@@ -426,7 +427,7 @@ export async function fetchImageForQuery (query) {
       key: process.env.GOOGLE_MAPS_API_KEY,
       query: query.trim()
     }
-    const response = await axios.get(GOOGLE_PLACES_TEXT_URL, { params })
+    const response = await axios.get(GOOGLE_PLACES_TEXT_URL, { params, family: 4 })
     const results = response.data?.results
     if (Array.isArray(results) && results.length > 0) {
       const place = results[0]
