@@ -1,5 +1,7 @@
 # AI Travel Planner Platform
 
+[![CI](https://github.com/rugem33/web_tp/actions/workflows/ci.yml/badge.svg)](https://github.com/rugem33/web_tp/actions/workflows/ci.yml)
+
 This repository contains the groundwork for an AI-driven travel itinerary planning platform. The stack aligns with the following requirements:
 
 - **Database:** PostgreSQL

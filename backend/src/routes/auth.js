@@ -28,7 +28,7 @@ function buildProfile (userRow) {
     id: userRow.id,
     email: userRow.email,
     nickname: userRow.nickname,
-    profileImage: profileImage,
+    profileImage,
     introduction: userRow.introduction || ''
   }
 }
@@ -159,7 +159,7 @@ router.post('/profile-image', upload.single('avatar'), async (req, res) => {
   try {
     const payload = verifyToken(token)
     const client = await connectPostgres()
-    
+
     // 이미지 데이터를 DB에 저장 (바이너리 데이터 및 MIME 타입)
     await client.query(
       'UPDATE users SET profile_image_data = $1, profile_image_mime = $2 WHERE id = $3',
@@ -180,15 +180,15 @@ router.get('/profile-image/:id', async (req, res) => {
   try {
     const client = await connectPostgres()
     const result = await client.query('SELECT profile_image_data, profile_image_mime FROM users WHERE id = $1', [id])
-    
+
     if (result.rows.length === 0 || !result.rows[0].profile_image_data) {
       return res.status(404).send('Image not found')
     }
 
-    const { profile_image_data, profile_image_mime } = result.rows[0]
+    const { profile_image_data: imageData, profile_image_mime: imageMime } = result.rows[0]
     // 적절한 Content-Type 헤더 설정 후 이미지 데이터 전송
-    res.setHeader('Content-Type', profile_image_mime || 'image/jpeg')
-    res.send(profile_image_data)
+    res.setHeader('Content-Type', imageMime || 'image/jpeg')
+    res.send(imageData)
   } catch (error) {
     console.error('Failed to fetch profile image', error)
     res.status(500).send('Error fetching image')
