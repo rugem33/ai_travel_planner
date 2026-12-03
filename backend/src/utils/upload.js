@@ -13,8 +13,8 @@ const fileFilter = (req, file, cb) => {
 }
 
 // Multer 업로드 미들웨어 설정
-export const upload = multer({ 
-  storage: storage,
-  fileFilter: fileFilter,
+export const upload = multer({
+  storage,
+  fileFilter,
   limits: { fileSize: 5 * 1024 * 1024 } // 5MB 제한
 })

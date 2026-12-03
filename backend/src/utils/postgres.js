@@ -32,8 +32,8 @@ export async function connectPostgres () {
 export async function ensureUsersTable () {
   const client = await connectPostgres()
 
-    // users 테이블 생성 (존재하지 않을 경우)
-    await client.query(`
+  // users 테이블 생성 (존재하지 않을 경우)
+  await client.query(`
     CREATE TABLE IF NOT EXISTS users (
       id VARCHAR(50) PRIMARY KEY,
       email VARCHAR(255) UNIQUE NOT NULL,

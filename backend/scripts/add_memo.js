@@ -13,10 +13,10 @@ dotenv.config({ path: path.join(__dirname, '../.env.development') })
 const host = process.env.POSTGRES_HOST === 'postgres' ? 'localhost' : process.env.POSTGRES_HOST
 const port = process.env.POSTGRES_HOST === 'postgres' ? 5433 : (Number(process.env.POSTGRES_PORT) || 5432)
 
-async function run() {
+async function run () {
   const pool = new pg.Pool({
-    host: host,
-    port: port,
+    host,
+    port,
     user: process.env.POSTGRES_USER,
     password: process.env.POSTGRES_PASSWORD,
     database: process.env.POSTGRES_DB
@@ -29,7 +29,7 @@ async function run() {
       FROM information_schema.columns 
       WHERE table_name='itineraries' AND column_name='memo';
     `)
-    
+
     if (res.rows.length === 0) {
       console.log('Adding memo column...')
       await pool.query('ALTER TABLE itineraries ADD COLUMN memo TEXT;')
