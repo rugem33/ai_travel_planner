@@ -109,7 +109,7 @@ Windows users who previously cloned this repository should re-clone or run `git 
 
    - Copy `backend/.env.example` to `.env` and set production secrets.
    - Provide a value for `GOOGLE_MAPS_API_KEY`; the same key powers attraction, restaurant, and hotel searches.
-   - Development values are provided in `backend/.env.development` and are automatically loaded when running with Docker Compose.
+   - For Docker Compose, copy `backend/.env.example` to `backend/.env.development` and fill in your own keys (this file is git-ignored).
 
 2. **Dockerized development stack**
 
